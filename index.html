@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="app-version" content="v69">
+<meta name="app-version" content="v72">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -51,6 +51,9 @@ header.bar { flex: none; display: flex; align-items: center; gap: 14px; padding:
 .tabs button { font: inherit; font-family: var(--display); font-weight: 600; font-size: 16px; padding: 6px 12px; border-radius: 6px; border: 1px solid transparent; background: transparent; color: var(--ink); cursor: pointer; display: flex; align-items: center; gap: 8px; }
 .tabs button .no { font-family: var(--mono); font-size: 12px; font-weight: 500; padding: 1px 6px; border-radius: 4px; background: var(--panel-2); color: var(--muted); border: 1px solid var(--line); }
 .tabs button:hover { background: var(--panel-2); }
+.tabs a.walk { font-family: var(--display); font-weight: 600; font-size: 16px; padding: 6px 12px; border-radius: 6px; border: 1px solid transparent; color: var(--ink); text-decoration: none; display: flex; align-items: center; gap: 8px; }
+.tabs a.walk .no { font-family: var(--mono); font-size: 12px; font-weight: 500; padding: 1px 6px; border-radius: 4px; background: var(--panel-2); color: var(--muted); border: 1px solid var(--line); }
+.tabs a.walk:hover { background: var(--panel-2); }
 .tabs button[aria-selected="true"] { background: var(--panel-2); border-color: var(--line); }
 .tabs button[aria-selected="true"] .no { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .counts { margin-left: auto; color: var(--muted); font-family: var(--mono); font-size: 12px; }
@@ -232,6 +235,8 @@ tbody tr:last-child td { border-bottom: 0; }
   .tabs button { flex-direction: column; justify-content: flex-end; gap: 4px; min-height: 48px; padding: 5px 2px 6px; font-size: 13px; line-height: 1; border-radius: 6px 6px 0 0; border-bottom: 2px solid transparent; }
   .tabs button[aria-selected="true"] { border-bottom-color: var(--accent); }
   .tabs button .no { font-size: 11px; padding: 2px 6px; }
+  .tabs a.walk { flex-direction: column; justify-content: flex-end; gap: 4px; min-height: 48px; padding: 5px 2px 6px; font-size: 13px; line-height: 1; border-radius: 6px 6px 0 0; }
+  .tabs a.walk .no { font-size: 11px; padding: 2px 6px; }
   .tools { gap: 8px; padding: 6px 10px; flex-wrap: nowrap; }
   .tools .zoom { gap: 0; flex: none; }
   .tools .zoom button { min-width: 44px; padding: 5px 10px; border-radius: 0; margin-left: -1px; }
@@ -316,7 +321,7 @@ tbody tr:last-child td { border-bottom: 0; }
 
 <div id="app">
   <header class="bar">
-    <div class="brand"><span class="eyebrow">7824 Zero Road · second floor</span><h1>Contractor App <span class="ver" id="appver" title="App version">v69</span></h1></div>
+    <div class="brand"><span class="eyebrow">7824 Zero Road · second floor</span><h1>Contractor App <span class="ver" id="appver" title="App version">v72</span></h1></div>
     <nav class="tabs" role="tablist" aria-label="Sheets">
       <button type="button" role="tab" id="tab-3d" aria-selected="true" aria-controls="sheet-3d" data-sheet="3d"><span class="no">3D</span>Model</button>
       <button type="button" role="tab" id="tab-s1" aria-selected="false" aria-controls="sheet-s1" data-sheet="s1"><span class="no">S-1</span>Framing</button>
@@ -325,6 +330,7 @@ tbody tr:last-child td { border-bottom: 0; }
       <button type="button" role="tab" id="tab-m1" aria-selected="false" aria-controls="sheet-m1" data-sheet="m1"><span class="no">M-6</span>HVAC</button>
       <button type="button" role="tab" id="tab-r1" aria-selected="false" aria-controls="sheet-r1" data-sheet="r1"><span class="no">R-1</span>Radiant</button>
       <button type="button" role="tab" id="tab-k1" aria-selected="false" aria-controls="sheet-k1" data-sheet="k1"><span class="no">K-1</span>Kitchen</button>
+      <a class="walk" href="walk.html" title="Interior-design walkthrough: finishes, paint, counters"><span class="no">⌂</span>Walkthrough</a>
       <button type="button" role="tab" id="tab-chat" aria-selected="false" aria-controls="sheet-chat" data-sheet="chat"><span class="no">✉</span>Chat</button>
     </nav>
     <span class="counts">32 walls · 17 doors · 268 electrical devices · 23 plumbing fixtures · 23 registers</span>
@@ -6022,7 +6028,7 @@ Everything you see is clickable.</p></div>
 <line x1="808.5" y1="622.6" x2="815.5" y2="622.6" stroke="#b4462f" stroke-width="0.7"/>
 <text x="816.6" y="624.7" font-size="5.3" fill="#b4462f" font-family="IBM Plex Mono, monospace">108&quot;</text>
 <text x="812" y="613.4" font-size="5.3" fill="#b4462f" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-weight="600">AFF</text>
-<g font-family="IBM Plex Sans, Segoe UI, Helvetica, Arial, sans-serif"><rect x="60" y="990.8" width="952" height="60" fill="#fff" stroke="#444" stroke-width="1"/><line x1="460" y1="990.8" x2="460" y2="1050.8" stroke="#444"/><line x1="812" y1="990.8" x2="812" y2="1050.8" stroke="#444"/><text x="72" y="1010.8" font-size="12" font-weight="700" fill="#222">7824 Zero Road — second floor</text><text x="72" y="1028.8" font-size="9" fill="#555">Kitchen galley · 9&#x27;-0&quot; ceiling · 34&quot; counter · 66&quot; aisle</text><text x="72" y="1042.8" font-size="9" fill="#555">Heights AFF, walls to stud face · elevation data rev AI, 2026-11-30</text><text x="472" y="1010.8" font-size="13" font-weight="700" fill="#222">Kitchen elevations</text><text x="472" y="1028.8" font-size="9" fill="#555">Wall run looking south, island looking north</text><text x="472" y="1042.8" font-size="9" fill="#555">Schematic for pricing and coordination, not a stamped construction document. Verify on site.</text><text x="822" y="1014.8" font-size="22" font-weight="700" fill="#b4462f">K-1</text><text class="rev" x="822" y="1030.8" font-size="9" fill="#555">rev v69</text><text x="822" y="1043.8" font-size="9" fill="#555">drawn for K. Christianson</text></g>
+<g font-family="IBM Plex Sans, Segoe UI, Helvetica, Arial, sans-serif"><rect x="60" y="990.8" width="952" height="60" fill="#fff" stroke="#444" stroke-width="1"/><line x1="460" y1="990.8" x2="460" y2="1050.8" stroke="#444"/><line x1="812" y1="990.8" x2="812" y2="1050.8" stroke="#444"/><text x="72" y="1010.8" font-size="12" font-weight="700" fill="#222">7824 Zero Road — second floor</text><text x="72" y="1028.8" font-size="9" fill="#555">Kitchen galley · 9&#x27;-0&quot; ceiling · 34&quot; counter · 66&quot; aisle</text><text x="72" y="1042.8" font-size="9" fill="#555">Heights AFF, walls to stud face · elevation data rev AI, 2026-11-30</text><text x="472" y="1010.8" font-size="13" font-weight="700" fill="#222">Kitchen elevations</text><text x="472" y="1028.8" font-size="9" fill="#555">Wall run looking south, island looking north</text><text x="472" y="1042.8" font-size="9" fill="#555">Schematic for pricing and coordination, not a stamped construction document. Verify on site.</text><text x="822" y="1014.8" font-size="22" font-weight="700" fill="#b4462f">K-1</text><text class="rev" x="822" y="1030.8" font-size="9" fill="#555">rev v72</text><text x="822" y="1043.8" font-size="9" fill="#555">drawn for K. Christianson</text></g>
 </svg>
 </div></div></div>
       <div class="below">

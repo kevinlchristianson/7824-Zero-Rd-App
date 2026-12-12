@@ -75,7 +75,12 @@
       "name": "Ceiling",
       "product": "flat white",
       "status": "tbd",
-      "color": "#f7f6f2"
+      "color": "#f7f6f2",
+      "stains": {
+        "Swiss Coffee 12 (match walls, flat)": "#e7dcca",
+        "Polar Bear 75 (soft white)": "#ece6d8",
+        "Ultra Pure White": "#f4f4f1"
+      }
     },
     "alder": {
       "name": "Knotty alder trim",

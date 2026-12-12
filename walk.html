@@ -64,7 +64,7 @@ a { color: #2c6aa0; }
 </div>
 <canvas id="map" width="10" height="10" aria-label="Plan: tap to jump there"></canvas>
 <div id="joy" aria-label="Move"><div id="knob"></div></div>
-<div id="hint">Drag the circle to move. Drag anywhere else to look around. Tap something to see what it is.</div>
+<div id="hint">Drag the circle to move. Drag anywhere else to look around; pinch to zoom, two fingers to slide. Tap something to see what it is.</div>
 <div id="card" hidden><button class="x" aria-label="Close">×</button><div id="cardbody"></div></div>
 <aside id="panel" hidden><button class="x" aria-label="Close">×</button><div id="panelbody"></div></aside>
 
@@ -129,11 +129,13 @@ composer.addPass(ao); composer.addPass(new OutputPass());
 let hq = localStorage.getItem('zr-walk-hq') !== '0';
 function setHQ(on, save) { hq = on; $('hq').setAttribute('aria-pressed', String(on)); if (save) localStorage.setItem('zr-walk-hq', on ? '1' : '0'); resize(); }
 $('hq').addEventListener('click', () => setHQ(!hq, true));
+let baseFov = 70, zoom = 1;
+function applyZoom() { zoom = Math.max(0.85, Math.min(4, zoom)); camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(baseFov) / 2) / zoom)); camera.updateProjectionMatrix(); }
 function resize() {
   const w = innerWidth, h = innerHeight;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, hq ? 1.5 : 2));
   renderer.setSize(w, h, false); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h);
-  camera.aspect = w / h; camera.fov = w < h ? 80 : 65; camera.updateProjectionMatrix();
+  camera.aspect = w / h; baseFov = w < h ? 80 : 65; applyZoom();
 }
 addEventListener('resize', resize);
 
@@ -654,18 +656,41 @@ function moveJoy(e) {
 }
 const look = new Map();
 const cv = renderer.domElement;
-cv.addEventListener('pointerdown', e => { look.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now() }); cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointerdown', e => { look.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now() }); try { cv.setPointerCapture(e.pointerId); } catch {} });
+// one finger looks around; two fingers: pinch zooms, dragging both slides you (forward/back and sideways)
+let two = null;
+const pair = () => { const [a, b] = [...look.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; };
+function slide(fwd, side) {
+  const dx = -Math.sin(me.yaw) * fwd + Math.cos(me.yaw) * side, dz = -Math.cos(me.yaw) * fwd - Math.sin(me.yaw) * side;
+  if (!blocked(me.x + dx, me.z)) me.x += dx;
+  if (!blocked(me.x, me.z + dz)) me.z += dz;
+}
 cv.addEventListener('pointermove', e => {
   const p = look.get(e.pointerId); if (!p) return;
-  const s = e.pointerType === 'touch' ? 0.006 : 0.004;
-  me.yaw += (e.clientX - p.x) * s; me.pitch = Math.max(-1.2, Math.min(1.2, me.pitch + (e.clientY - p.y) * s));
   p.x = e.clientX; p.y = e.clientY;
+  if (look.size >= 2) {
+    const q = pair();
+    if (two) {
+      zoom *= q.d / Math.max(1, two.d); applyZoom();
+      const k = 0.025 / zoom;                                      // feet per pixel
+      slide((q.my - two.my) * k, -(q.mx - two.mx) * k);
+    }
+    two = q; p.moved = true; return;
+  }
+  two = null;
+  const s = (e.pointerType === 'touch' ? 0.006 : 0.004) / zoom;
+  me.yaw += (e.clientX - (p.lx ?? p.sx)) * s; me.pitch = Math.max(-1.2, Math.min(1.2, me.pitch + (e.clientY - (p.ly ?? p.sy)) * s));
+  p.lx = e.clientX; p.ly = e.clientY;
 });
+cv.addEventListener('wheel', e => { e.preventDefault(); zoom *= Math.exp(-e.deltaY * 0.0015); applyZoom(); }, { passive: false });
+cv.addEventListener('dblclick', () => { zoom = 1; applyZoom(); });
 const endLook = e => {
-  const p = look.get(e.pointerId); look.delete(e.pointerId); if (!p) return;
+  const p = look.get(e.pointerId); look.delete(e.pointerId); two = null; if (!p) return;
+  for (const o of look.values()) { o.lx = o.x; o.ly = o.y; o.moved = true; }   // the finger left behind keeps looking from where it is
+  if (p.moved) return;
   if (Math.hypot(e.clientX - p.sx, e.clientY - p.sy) < 6 && performance.now() - p.t < 400) tap(e);
 };
-cv.addEventListener('pointerup', endLook); cv.addEventListener('pointercancel', e => look.delete(e.pointerId));
+cv.addEventListener('pointerup', endLook); cv.addEventListener('pointercancel', e => { look.delete(e.pointerId); two = null; });
 const keys = new Set();
 addEventListener('keydown', e => { if (e.target.tagName === 'SELECT') return; keys.add(e.key.toLowerCase()); });
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));

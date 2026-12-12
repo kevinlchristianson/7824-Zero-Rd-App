@@ -284,7 +284,7 @@ async function start() {
       mat: (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9, ...o }),
     };
     const prelude = 'const { shell, plan, framing, electrical, plumbing, hvac } = SET; const { G, pickables, MAT, FURN, mat } = ctx;\n';
-    const ret = '\nreturn { buildShell, wallBoxes, buildFurniture, M, BX, BY, X0, Y0, F, CEIL_H, FC, ftIn };';
+    const ret = '\nreturn { buildShell, wallBoxes, buildFurniture, M, BX, BY, X0, Y0, F, CEIL_H, FC, ftIn, KITCHEN };';
     api = new Function('THREE', 'SET', 'ctx', prelude + x.code + ret)(THREE, SET, ctx);
     api.buildShell();
     for (const w of SET.framing.walls) api.wallBoxes(w, true, paint);
@@ -292,9 +292,9 @@ async function start() {
     for (const m of G.shell.children) if (m.material === ctx.MAT.glass) m.castShadow = false;
     recolorCabinets(mf);
     buildFloors(mf); buildCeiling(mf(CAT.ceiling)); buildTrim(mf(CAT.trim)); buildItems(); buildOutside();
-    buildFixtures();
+    buildFixtures(); buildAppliances();
     buildColliders(); buildDoors(mf(CAT.doors || CAT.trim)); buildColliders(); buildRoomMenu(); drawMap();
-    scene.traverse(o => { if (o.material && o.material.isMeshStandardMaterial) o.material.envMapIntensity = o.material.map ? 0.22 : o.material.vertexColors ? 0.35 : 0.4; });
+    scene.traverse(o => { if (o.material && o.material.isMeshStandardMaterial) o.material.envMapIntensity = o.material.map || o.material.onBeforeCompile.toString().includes('woodMap') ? 0.22 : o.material.vertexColors ? 0.35 : 0.4; });
     resize(); setLights(lightsOn);
     goTo(entry());
     status('');
@@ -317,10 +317,60 @@ function recolorCabinets(mf) {
     }
     col.needsUpdate = true;
   }
+  const W = mf(CAT.kitchenCabinets);
+  if (W.image) woodCabinets(W, kc);
   const colorSetter = list => ({ isColorAttr: true, set(c) { const done = new Set(); for (const [a, i] of list) { a.setXYZ(i, c.r, c.g, c.b); done.add(a); } for (const a of done) a.needsUpdate = true; } });
   (LIVE[CAT.kitchenCabinets] = LIVE[CAT.kitchenCabinets] || []).push(colorSetter(idx.k));
   (LIVE[CAT.otherCabinets] = LIVE[CAT.otherCabinets] || []).push(colorSetter(idx.o));
   (LIVE[CAT.counters] = LIVE[CAT.counters] || []).push(colorSetter(idx.c));
+}
+
+// the cabinet photo's grain on every kitchen surface that has the cabinet colour; counters, steel and pulls keep theirs.
+// The furniture has no texture coordinates, so each face is mapped flat from the side it faces.
+function woodCabinets(W, kc) {
+  const tex = new THREE.TextureLoader().load(W.image); tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.MirroredRepeatWrapping; tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  const [tw, th] = (W.imageSize || [6, 30]).map(v => v / 12);
+  const mat = G.furn.children[0]?.material.clone(); if (!mat) return;
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.woodMap = { value: tex };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float wood; attribute vec2 woodUv; varying float vWood; varying vec2 vWoodUv;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWood = wood; vWoodUv = woodUv;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D woodMap; varying float vWood; const float WOOD_GAIN = ' + (W.gain || 2.5).toFixed(2) + '; varying vec2 vWoodUv;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, min(texture2D(woodMap, vWoodUv).rgb * WOOD_GAIN, vec3(1.0)), step(0.5, vWood));');
+  };
+  const near = (a, r, g, b) => Math.abs(a.r - r) + Math.abs(a.g - g) + Math.abs(a.b - b) < 0.004;
+  for (const m of G.furn.children) {
+    if (!/kitchen|island|cabinet|oven|fridge|pantry/i.test(m.userData.text || '')) continue;
+    const g = m.geometry, P = g.attributes.position, N = g.attributes.normal, C = g.attributes.color, n = P.count;
+    const wood = new Float32Array(n), uv = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) {
+      wood[i] = near(kc, C.getX(i), C.getY(i), C.getZ(i)) ? 1 : 0;
+      const ax = Math.abs(N.getX(i)), ay = Math.abs(N.getY(i)), az = Math.abs(N.getZ(i)), x = P.getX(i), y = P.getY(i), z = P.getZ(i);
+      const [u, v] = ay > ax && ay > az ? [x, z] : ax > az ? [z, y] : [x, y];
+      uv[i * 2] = u / tw; uv[i * 2 + 1] = v / th;
+    }
+    g.setAttribute('wood', new THREE.BufferAttribute(wood, 1)); g.setAttribute('woodUv', new THREE.BufferAttribute(uv, 2));
+    m.material = mat;
+  }
+}
+// appliance fronts: the product photo on a panel just in front of the drawn appliance
+function buildAppliances() {
+  const A = CAT.appliances || {}, K = api.KITCHEN;
+  for (const R of K.runs) {
+    const s = Math.sign(R.back - R.front);
+    for (const I of R.items) {
+      const a = A[I.id]; if (!a || !a.image) continue;
+      const z1 = I.kind === 'fridge' ? 0.5 : I.kind === 'dw' ? K.toe : I.z1, z2 = I.kind === 'fridge' ? I.z2 - 1 : I.kind === 'dw' ? K.top - K.thk : I.z2;
+      const d = -(I.kind === 'fridge' ? I.proud || 0 : 0) - 0.5;
+      const P = api.M(R.front + s * d / 12, R.y0 + (I.u1 + I.u2) / 24), w = (I.u2 - I.u1) / 12, h = (z2 - z1) / 12;
+      const mat = new THREE.MeshStandardMaterial({ color: 0xd4d4d4, roughness: 0.35, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2 });
+      new THREE.TextureLoader().load(a.image, t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); mat.map = t; mat.needsUpdate = true; });
+      const pl = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+      pl.position.set(P.x, (z1 + z2) / 24, P.z); if (s > 0) pl.rotation.y = Math.PI;
+      pl.receiveShadow = true; pl.userData = { kind: 'item', item: { status: 'chosen', ...a }, text: a.name }; pickables.push(pl); G.items.add(pl);
+    }
+  }
 }
 
 // plan rectangle -> a flat quad at height y with world-space UVs so textures keep their real size
@@ -341,6 +391,8 @@ function roomNames() {
   // the plan's room-name labels, the same filter the app uses for its furniture
   return SET.plan.labels.filter(([, , t, s]) => s >= 8 && /^[A-Za-z0-9][A-Za-z0-9 &]*$/.test(t) && /[A-Za-z]{2}/.test(t) && !/^(TV|Hall|Hallway|Elev|Stair|N|S)\b/.test(t));
 }
+// a photo's planks run across the picture, so it is laid with its axes swapped to keep the planks north-south
+const runOf = F => F.image ? (F.imageRun || 'ew') : F.run;
 function buildFloors(mf) {
   const { X0, Y0, BX, BY, F } = api, st = SET.shell.core.stair;
   const mats = {};
@@ -348,7 +400,7 @@ function buildFloors(mf) {
   const floorKey = CAT.floors['*'] || 'lvp';
   const IX0 = X0 + F, IX1 = BX - F, IY0 = Y0 + F, IY1 = BY - F;
   for (const [x1, x2, y1, y2] of [[IX0, st[0], IY0, IY1], [st[1], IX1, IY0, IY1], [st[0], st[1], IY0, st[2]], [st[0], st[1], st[3], IY1]]) {
-    const m = matOf(floorKey), q = quad(x1, x2, y1, y2, 0.004, m, m.userData.tile, mf(floorKey).run);
+    const m = matOf(floorKey), q = quad(x1, x2, y1, y2, 0.004, m, m.userData.tile, runOf(mf(floorKey)));
     q.receiveShadow = true; q.userData = finishData(mf(floorKey), 'floor'); pickables.push(q); G.floor.add(q);
   }
   // room overrides, largest first so a small room inside a big one (the powder in the office) wins
@@ -363,7 +415,7 @@ function buildFloors(mf) {
   for (const r of CAT.floorRects || []) list.push([...r.rect, r.material, r.note || '']);
   list.sort((p, q) => (q[1] - q[0]) * (q[3] - q[2]) - (p[1] - p[0]) * (p[3] - p[2]));
   for (const [x1, x2, y1, y2, key, nm] of list) {
-    const m = matOf(key), q = quad(x1, x2, y1, y2, 0.006, m, m.userData.tile, mf(key).run);
+    const m = matOf(key), q = quad(x1, x2, y1, y2, 0.006, m, m.userData.tile, runOf(mf(key)));
     q.receiveShadow = true; q.userData = finishData(mf(key), nm + ' floor'); pickables.push(q); G.floor.add(q);
   }
 }
@@ -647,6 +699,8 @@ $('finbtn').addEventListener('click', () => {
     for (const k of keys) { const F = C[k]; if (!F) continue; const rooms = title === 'Floors' ? Object.entries(CAT.floors).filter(([, v]) => v === k).map(([r]) => r === '*' ? 'everywhere else' : r).join(', ') : '';
       h += `<div class="fin"><div class="sw" style="${swatch(F)}"></div><div><b>${esc(F.name)}</b>${tagOf(F.status)}<br><span class="muted">${esc(F.product || '')}</span>${rooms ? `<br>${esc(rooms)}` : ''}${F.link ? `<br><a href="${esc(F.link)}" target="_blank" rel="noopener">Product page</a>` : ''}${tweakHtml(k, F, tweak)}</div></div>`; }
   }
+  const AP = Object.values(CAT.appliances || {});
+  if (AP.length) { h += `<h4>Appliances</h4>`; for (const I of AP) h += `<div class="fin"><div class="sw" style="background-image:url(${esc(I.image)});background-size:contain;background-repeat:no-repeat;background-position:center"></div><div><b>${esc(I.name)}</b>${tagOf('chosen')}<br><span class="muted">${esc(I.product || '')}</span>${I.link ? `<br><a href="${esc(I.link)}" target="_blank" rel="noopener">Product page</a>` : ''}</div></div>`; }
   h += `<h4>Items</h4>`;
   if (!(CAT.items || []).length) h += `<p class="muted">None added yet.</p>`;
   for (const I of CAT.items || []) h += `<div class="fin"><div class="sw" style="background:${esc(I.color || '#bbb')}"></div><div><b>${esc(I.name)}</b>${tagOf(I.status || 'chosen')}<br><span class="muted">${esc(I.product || '')}</span>${I.link ? `<br><a href="${esc(I.link)}" target="_blank" rel="noopener">Product page</a>` : ''}</div></div>`;

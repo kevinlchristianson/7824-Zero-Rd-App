@@ -23,7 +23,13 @@
         "#937050",
         "#c09f7b",
         "#a27d57"
-      ]
+      ],
+      "image": "design/img/lvp-sundance-canyon.jpg",
+      "imageSize": [
+        72,
+        72
+      ],
+      "imageRun": "ew"
     },
     "carpet": {
       "name": "Bedroom carpet",
@@ -81,7 +87,12 @@
       "product": "maple shaker, medium Spice stain (-SHSP), e.g. BS36-SHSP sink base; full SKU list in the kitchen build book. Decided 2026-11-30",
       "link": "https://www.homedepot.com/p/Hampton-Bay-Designer-Series-Soleste-36-in-W-x-24-in-D-x-34-5-in-H-Assembled-Shaker-Sink-Base-Kitchen-Cabinet-in-Spice-BS36-SHSP/305842717",
       "status": "chosen",
-      "color": "#7f5a3e"
+      "color": "#7f5a3e",
+      "image": "design/img/soleste-spice-grain.jpg",
+      "imageSize": [
+        6.25,
+        31
+      ]
     },
     "counter": {
       "name": "Countertops",
@@ -132,5 +143,27 @@
   "counters": "counter",
   "otherCabinets": "vanity",
   "items": [],
-  "doors": "doors"
+  "doors": "doors",
+  "appliances": {
+    "O1": {
+      "name": "GE Profile 30\" single wall oven, left-hinge side swing",
+      "product": "PTS700LSZSS",
+      "image": "design/img/oven-ge-profile.jpg"
+    },
+    "REF": {
+      "name": "GE 36\" 4-door French-door refrigerator",
+      "product": "Hands-free AutoFill dispenser (photo from Kevin, 2026-12-12)",
+      "image": "design/img/fridge-ge.jpg"
+    },
+    "DW1": {
+      "name": "Caf\u00e9 double-drawer dishwasher, 24\"",
+      "product": "stainless, brushed copper accent (photo from Kevin, 2026-12-12)",
+      "image": "design/img/dw-cafe.jpg"
+    },
+    "MW1": {
+      "name": "KitchenAid 24\" microwave drawer",
+      "product": "stainless (photo from Kevin, 2026-12-12)",
+      "image": "design/img/mw-kitchenaid.jpg"
+    }
+  }
 }

@@ -1,0 +1,136 @@
+{
+  "_about": "Finishes and items for the walkthrough (walk.html). Edit this file and reload the page; no app version bump is needed. Colours are hex. 'status' is chosen or tbd (not picked yet, drawn as a neutral placeholder).",
+  "_items_how": "Each item: id, name, product, price, link, status, shape (box | cylinder | rug | panel | pendant), at [feet north of the south wall framing, feet west of the east wall framing] (the app's grid), size [width, depth, height] in inches (width runs east-west before turning), z inches above the floor to its bottom, rot degrees clockwise seen from above, color.",
+  "updated": "2026-12-12",
+  "materials": {
+    "lvp": {
+      "name": "Lifeproof Sundance Canyon Hickory LVP",
+      "product": "HLVSPC030-LG30, 30 mil, 9\" x 59.8\" click-lock planks, 22.4 sq ft/box",
+      "link": "https://www.homedepot.com/p/Lifeproof-Sundance-Canyon-Hickory-30-MIL-x-9-in-W-x-59-8-in-L-Click-Lock-Waterproof-Luxury-Vinyl-Plank-Flooring-22-4-sqft-cs-HLVSPC030-LG30/327904487",
+      "status": "chosen",
+      "pattern": "plank",
+      "plank": [
+        9,
+        59.8
+      ],
+      "run": "ns",
+      "palette": [
+        "#b9946b",
+        "#a9845c",
+        "#c4a27a",
+        "#9a7550",
+        "#b48b60",
+        "#8d6a48",
+        "#c9ab86",
+        "#a07a52"
+      ]
+    },
+    "carpet": {
+      "name": "Bedroom carpet",
+      "product": "not picked yet",
+      "status": "tbd",
+      "pattern": "carpet",
+      "color": "#b8afa2"
+    },
+    "bath-tile": {
+      "name": "Bath floor tile",
+      "product": "not picked yet (drawn as 12\" x 24\")",
+      "status": "tbd",
+      "pattern": "tile",
+      "tile": [
+        24,
+        12
+      ],
+      "color": "#d8d3cb",
+      "grout": "#b9b2a7"
+    },
+    "office-floor": {
+      "name": "Office floor",
+      "product": "not picked yet (a different floor from the LVP, Kevin 2026-11-30)",
+      "status": "tbd",
+      "pattern": "solid",
+      "color": "#c9c2b6"
+    },
+    "paint": {
+      "name": "Wall paint",
+      "product": "not picked yet",
+      "status": "tbd",
+      "color": "#efebe3"
+    },
+    "ceiling": {
+      "name": "Ceiling",
+      "product": "flat white",
+      "status": "tbd",
+      "color": "#f7f6f2"
+    },
+    "alder": {
+      "name": "Knotty alder trim",
+      "product": "5\" base, 3-1/4\" door casing, window stools and aprons (Mountain View, 2026-11-08). Unfinished: stain to suit.",
+      "status": "chosen",
+      "color": "#c98e5f",
+      "stains": {
+        "Clear coat (natural)": "#c98e5f",
+        "Honey": "#c7884a",
+        "Golden oak": "#b8742f",
+        "Provincial": "#8a5530",
+        "Dark walnut": "#5a3a24"
+      }
+    },
+    "cabinets": {
+      "name": "Hampton Bay Designer Series Soleste, Spice",
+      "product": "maple shaker, medium Spice stain (-SHSP), e.g. BS36-SHSP sink base; full SKU list in the kitchen build book. Decided 2026-11-30",
+      "link": "https://www.homedepot.com/p/Hampton-Bay-Designer-Series-Soleste-36-in-W-x-24-in-D-x-34-5-in-H-Assembled-Shaker-Sink-Base-Kitchen-Cabinet-in-Spice-BS36-SHSP/305842717",
+      "status": "chosen",
+      "color": "#7f5a3e"
+    },
+    "counter": {
+      "name": "Countertops",
+      "product": "not picked yet",
+      "status": "tbd",
+      "color": "#e6e2da"
+    },
+    "vanity": {
+      "name": "Bath vanities",
+      "product": "per room (see the app); drawn as one colour for now",
+      "status": "tbd",
+      "color": "#e9e3d8"
+    },
+    "doors": {
+      "name": "Knotty alder doors, 2-panel arch plank",
+      "product": "Menards Mastercraft, 80\" tall: 4100616 / 4100617 (32\"), 4100620 / 4100621 (36\" prehung), 4090440 (36\" pocket slabs), 4134141 (36\" bifold). Unfinished: stain to suit.",
+      "link": "https://www.menards.com/main/doors-windows/interior-doors/c-5788.htm",
+      "status": "chosen",
+      "color": "#c98e5f"
+    }
+  },
+  "floors": {
+    "*": "lvp",
+    "Bedroom 3": "carpet",
+    "Bedroom 4": "carpet",
+    "2nd Suite": "carpet",
+    "Office": "office-floor",
+    "M Bath": "bath-tile",
+    "Jack & Jill": "bath-tile",
+    "Suite Bath": "bath-tile"
+  },
+  "floorRects": [
+    {
+      "rect": [
+        62.12,
+        68.0033,
+        13.7,
+        23.37
+      ],
+      "material": "carpet",
+      "note": "closets 3 and 4 (plan feet: south from the north studs, east from the west studs)"
+    }
+  ],
+  "walls": "paint",
+  "ceiling": "ceiling",
+  "trim": "alder",
+  "kitchenCabinets": "cabinets",
+  "counters": "counter",
+  "otherCabinets": "vanity",
+  "items": [],
+  "doors": "doors"
+}

@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Zero Rd Walk">
+<meta name="theme-color" content="#ebe7df">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<title>Zero Road walkthrough</title>
+<style>
+/* A first-person walkthrough of the second floor with finishes. The geometry (walls, windows, furniture, the kitchen) is read
+   live from the contractor app's index.html, so it always matches the app; finishes and added items come from design/catalog.json. */
+:root { --ink: #221f1a; --muted: #6f685d; --panel: rgba(247, 245, 240, .94); --line: #d6cfc3; --accent: #b4462f; --tbd: #8a6d1f;
+  --display: "Barlow Condensed", "Arial Narrow", sans-serif; --body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #cfdbe4; font: 14px/1.35 var(--body); color: var(--ink); -webkit-user-select: none; user-select: none; touch-action: none; }
+canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; }
+.bar { position: fixed; top: max(8px, env(safe-area-inset-top)); left: 8px; right: 8px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; pointer-events: none; }
+.bar > * { pointer-events: auto; }
+.btn, select { font: 600 14px var(--body); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; box-shadow: 0 1px 2px rgba(30,24,16,.12), 0 4px 12px rgba(30,24,16,.10); text-decoration: none; cursor: pointer; }
+.btn[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+.title { font: 700 17px var(--display); letter-spacing: .02em; background: var(--panel); border-radius: 8px; padding: 6px 10px; border: 1px solid var(--line); }
+#joy { position: fixed; left: max(18px, env(safe-area-inset-left)); bottom: max(22px, env(safe-area-inset-bottom)); width: 124px; height: 124px; border-radius: 50%; background: rgba(255,255,255,.28); border: 2px solid rgba(255,255,255,.7); touch-action: none; }
+#knob { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; background: rgba(34,31,26,.55); border: 2px solid rgba(255,255,255,.85); }
+#hint { position: fixed; left: 150px; bottom: max(30px, env(safe-area-inset-bottom)); right: 12px; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.7); font-size: 13px; pointer-events: none; }
+#map { position: fixed; right: 8px; top: 64px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 12px rgba(30,24,16,.15); touch-action: none; }
+#card { position: fixed; left: 8px; right: 8px; bottom: max(8px, env(safe-area-inset-bottom)); max-width: 560px; margin: 0 auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 40px 10px 12px; box-shadow: 0 4px 16px rgba(30,24,16,.2); -webkit-user-select: text; user-select: text; }
+#card h3 { margin: 0 0 2px; font: 700 17px var(--display); }
+#card p { margin: 2px 0; }
+#card .x, #panel .x { position: absolute; right: 6px; top: 6px; border: 0; background: none; font-size: 22px; line-height: 1; cursor: pointer; color: var(--muted); padding: 4px 8px; }
+#panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(420px, 100vw); background: #f7f5f0; border-left: 1px solid var(--line); overflow: auto; padding: max(14px, env(safe-area-inset-top)) 14px 24px; -webkit-user-select: text; user-select: text; touch-action: pan-y; }
+#panel h2 { font: 700 22px var(--display); margin: 0 0 4px; }
+#panel h4 { font: 700 15px var(--display); text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 16px 0 6px; }
+.fin { display: grid; grid-template-columns: 34px 1fr; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+.sw { width: 34px; height: 34px; border-radius: 6px; border: 1px solid rgba(0,0,0,.15); background-size: cover; }
+.tag { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 9px; background: #e3eedf; color: #2f5d2a; margin-left: 4px; }
+.tag.tbd { background: #f4ead0; color: var(--tbd); }
+.muted { color: var(--muted); }
+.try { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.try input[type=color] { width: 44px; height: 30px; border: 1px solid var(--line); border-radius: 6px; padding: 0; background: none; }
+.chip { font: 600 12px var(--body); border: 1px solid var(--line); background: #fff; border-radius: 14px; padding: 4px 9px; cursor: pointer; display: inline-flex; gap: 5px; align-items: center; }
+.chip[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.chip i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; border: 1px solid rgba(0,0,0,.2); }
+a { color: #2c6aa0; }
+#status { position: fixed; inset: 0; display: grid; place-items: center; font: 600 16px var(--body); color: var(--muted); background: #ebe7df; padding: 20px; text-align: center; }
+[hidden] { display: none !important; }
+@media (max-width: 600px) { .title { display: none; } .btn, select { padding: 7px 9px; } }
+</style>
+</head>
+<body>
+<div id="status">Loading the model from the app…</div>
+<div class="bar">
+  <a class="btn" href="./#3d" aria-label="Back to the app">‹ App</a>
+  <span class="title">Walkthrough</span>
+  <select id="room" aria-label="Go to a room"><option value="">Go to…</option></select>
+  <button class="btn" id="eye" aria-pressed="false" title="Eye height">Seated</button>
+  <button class="btn" id="mapbtn" aria-pressed="true">Map</button>
+  <button class="btn" id="finbtn">Finishes</button>
+</div>
+<canvas id="map" width="10" height="10" aria-label="Plan: tap to jump there"></canvas>
+<div id="joy" aria-label="Move"><div id="knob"></div></div>
+<div id="hint">Drag the circle to move. Drag anywhere else to look around. Tap something to see what it is.</div>
+<div id="card" hidden><button class="x" aria-label="Close">×</button><div id="cardbody"></div></div>
+<aside id="panel" hidden><button class="x" aria-label="Close">×</button><div id="panelbody"></div></aside>
+
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/build/three.module.min.js" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+const $ = id => document.getElementById(id);
+const status = t => { $('status').textContent = t; $('status').hidden = !t; };
+
+// ---------------------------------------------------------------- read the app: its plan data and its 3D builders
+// The app's 3D module is plain top-level declarations. Pull out the ones that build the shell, the walls and the furniture
+// by name and run them here against our own materials, so the walkthrough is always the app's current geometry.
+const WANT = ['ftIn', 'BX', 'M', 'WALL_LAYOUT', 'box', 'tube', 'CORNER', 'fromCorner', 'WIN_SILL', 'buildShell', 'wallText', 'BULLNOSE',
+  'ROUND_ENDS', 'wallBoxes', 'STUD', 'FC', 'GARMENTS', 'Piece', 'frameOf', 'FURN_CHOICES', 'KITCHEN', 'kitchenRun', 'buildFurniture'];
+function extract(html) {
+  const set = html.match(/<script type="application\/json" id="set-data">([\s\S]*?)<\/script>/);
+  const i = html.indexOf('<script type="module">');
+  if (!set || i < 0) throw new Error('the app page has no plan data');
+  const src = html.slice(i + 22, html.indexOf('<\/script>', i));
+  const chunks = {}; let cur = null;
+  for (const ln of src.split('\n')) {
+    const m = ln.match(/^(?:const|let|function)\s+([A-Za-z_$][\w$]*)/);
+    if (m) { cur = m[1]; chunks[cur] = [ln]; continue; }
+    if (cur && (ln === '' || /^[\s}\])]/.test(ln))) { chunks[cur].push(ln); continue; }
+    cur = null;
+  }
+  const missing = WANT.filter(n => !chunks[n]);
+  if (missing.length) throw new Error('the app changed: missing ' + missing.join(', '));
+  const version = (html.match(/<meta name="app-version" content="([^"]+)"/) || [])[1] || '';
+  return { SET: JSON.parse(set[1]), code: WANT.map(n => chunks[n].join('\n')).join('\n'), version };
+}
+
+// ---------------------------------------------------------------- renderer
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xcfdde8);
+const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 600);
+camera.rotation.order = 'YXZ';
+function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 80 : 65; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+
+scene.add(new THREE.HemisphereLight(0xfff6ea, 0xd6c6ae, 1.5));
+scene.add(new THREE.AmbientLight(0xffffff, 0.45));
+const sun = new THREE.DirectionalLight(0xfff0d8, 2.6); sun.position.set(-60, 70, 40); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -50, right: 50, top: 50, bottom: -50, near: 10, far: 250 }); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.04; scene.add(sun);
+
+// ---------------------------------------------------------------- finish textures (drawn, so nothing to download)
+const rnd = (() => { let s = 7824; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
+function plankTexture(F) {
+  // a tile 6 planks wide and 3 plank lengths long, with staggered end joints, grain streaks and a slight bevel line
+  const [pw, pl] = F.plank, PX = 8, cols = 6, rows = 3;
+  const cv = document.createElement('canvas'); cv.width = cols * pw * PX; cv.height = Math.round(rows * pl * PX);
+  const c = cv.getContext('2d'), pal = F.palette;
+  for (let i = 0; i < cols; i++) {
+    const off = rnd() * pl * PX;
+    for (let j = -1; j <= rows; j++) {
+      const x = i * pw * PX, y = off + j * pl * PX, h = pl * PX;
+      const base = new THREE.Color(pal[Math.floor(rnd() * pal.length)]);
+      c.fillStyle = '#' + base.getHexString(); c.fillRect(x, y, pw * PX, h);
+      for (let g = 0; g < 26; g++) {                                     // grain: long thin streaks, lighter and darker
+        const k = base.clone().offsetHSL(0, 0, (rnd() - 0.5) * 0.12);
+        c.strokeStyle = '#' + k.getHexString(); c.globalAlpha = 0.35 + rnd() * 0.4; c.lineWidth = 0.6 + rnd() * 2.2;
+        const gx = x + rnd() * pw * PX, amp = 1 + rnd() * 4;
+        c.beginPath(); c.moveTo(gx, y);
+        for (let t = 0; t <= h; t += 24) c.lineTo(gx + Math.sin(t / (60 + g * 9)) * amp, y + t);
+        c.stroke();
+      }
+      if (rnd() < 0.35) { c.globalAlpha = 0.5; c.fillStyle = '#5a3a22'; c.beginPath(); c.ellipse(x + rnd() * pw * PX, y + rnd() * h, 2 + rnd() * 4, 5 + rnd() * 10, 0, 0, Math.PI * 2); c.fill(); }   // a knot
+      c.globalAlpha = 1; c.fillStyle = 'rgba(60,40,25,.55)'; c.fillRect(x, y, pw * PX, 1.5);   // end joint
+    }
+    c.fillStyle = 'rgba(60,40,25,.45)'; c.fillRect(i * pw * PX, 0, 1.5, cv.height);           // long edge
+  }
+  return { cv, w: cols * pw / 12, h: rows * pl / 12 };
+}
+function carpetTexture(F) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256; const c = cv.getContext('2d');
+  const base = new THREE.Color(F.color); c.fillStyle = F.color; c.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 9000; i++) { const k = base.clone().offsetHSL(0, 0, (rnd() - 0.5) * 0.14); c.fillStyle = '#' + k.getHexString(); c.fillRect(rnd() * 256, rnd() * 256, 1.5, 1.5); }
+  return { cv, w: 2, h: 2 };
+}
+function tileTexture(F) {
+  const [tw, th] = F.tile, PX = 8, cv = document.createElement('canvas'); cv.width = tw * PX * 2; cv.height = th * PX * 2;
+  const c = cv.getContext('2d'); c.fillStyle = F.grout; c.fillRect(0, 0, cv.width, cv.height);
+  const base = new THREE.Color(F.color);
+  for (let j = 0; j < 2; j++) for (let i = -1; i < 2; i++) {
+    const x = i * tw * PX + (j % 2) * tw * PX / 2, y = j * th * PX, k = base.clone().offsetHSL(0, 0, (rnd() - 0.5) * 0.04);
+    c.fillStyle = '#' + k.getHexString(); c.fillRect(x + 1.5, y + 1.5, tw * PX - 3, th * PX - 3);
+  }
+  return { cv, w: tw * 2 / 12, h: th * 2 / 12 };
+}
+// box UVs in real size, grain along each face's long side (texture = 0.6' x 2.4' of wood)
+function woodBox(w, h, d) {
+  const g = new THREE.BoxGeometry(w, h, d), uv = g.attributes.uv;
+  const dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
+  for (let f = 0; f < 6; f++) {
+    const [du, dv] = dims[f], swap = du > dv;
+    for (let i = f * 4; i < f * 4 + 4; i++) {
+      let u = uv.getX(i), v = uv.getY(i); if (swap) [u, v] = [v, u];
+      uv.setXY(i, u * (swap ? dv : du) / 0.6 + f * 0.37, v * (swap ? du : dv) / 2.4 + f * 0.21);
+    }
+  }
+  return g;
+}
+function grainTexture() {
+  // knotty alder: pale grain to be tinted by the stain colour (material colour x texture)
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 1024; const c = cv.getContext('2d');
+  c.fillStyle = '#f2ece4'; c.fillRect(0, 0, 256, 1024);
+  for (let g = 0; g < 70; g++) {
+    c.strokeStyle = `rgba(120,80,50,${0.08 + rnd() * 0.18})`; c.lineWidth = 0.6 + rnd() * 2.5;
+    const x = rnd() * 256, amp = 2 + rnd() * 6; c.beginPath(); c.moveTo(x, 0);
+    for (let t = 0; t <= 1024; t += 16) c.lineTo(x + Math.sin(t / (50 + g * 4)) * amp, t); c.stroke();
+  }
+  for (let k = 0; k < 7; k++) {
+    const x = rnd() * 256, y = rnd() * 1024, r = 2 + rnd() * 4;
+    c.fillStyle = 'rgba(70,40,20,.55)'; c.beginPath(); c.ellipse(x, y, r, r * 1.6, 0, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = 'rgba(90,55,30,.12)'; c.lineWidth = 1; for (let i = 1; i < 3; i++) { c.beginPath(); c.ellipse(x, y, r + i * 4, (r + i * 4) * 2.2, 0, 0, Math.PI * 2); c.stroke(); }
+  }
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; return tex;
+}
+// finishes you can try on the phone before deciding: kept on this device only until they go into the catalog
+const TRY = JSON.parse(localStorage.getItem('zr-walk-try') || '{}');
+const LIVE = {};                                                // catalog key -> materials to recolour
+function liveColor(key, F) { return TRY[key] || F.color; }
+function setTry(key, color) {
+  if (color) TRY[key] = color; else delete TRY[key];
+  localStorage.setItem('zr-walk-try', JSON.stringify(TRY));
+  const c = new THREE.Color(liveColor(key, CAT.materials[key]));
+  for (const m of LIVE[key] || []) { if (m.isColorAttr) m.set(c); else m.color.set(c); }
+}
+function finishMaterial(F, extra = {}) {
+  const t = F.pattern === 'plank' ? plankTexture(F) : F.pattern === 'carpet' ? carpetTexture(F) : F.pattern === 'tile' ? tileTexture(F) : null;
+  const m = new THREE.MeshStandardMaterial({ color: t ? 0xffffff : F.color, roughness: F.pattern === 'plank' ? 0.55 : F.pattern === 'tile' ? 0.35 : 0.95, metalness: 0, ...extra });
+  if (t) {
+    const tex = new THREE.CanvasTexture(t.cv); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = renderer.capabilities.getMaxAnisotropy(); m.map = tex; m.userData.tile = [t.w, t.h];
+  }
+  return m;
+}
+function swatch(F) {
+  const t = F.pattern === 'plank' ? plankTexture(F) : F.pattern === 'carpet' ? carpetTexture(F) : F.pattern === 'tile' ? tileTexture(F) : null;
+  return t ? `background-image:url(${t.cv.toDataURL('image/jpeg', 0.7)})` : `background:${F.color}`;
+}
+
+// ---------------------------------------------------------------- build
+const G = {}; for (const k of ['shell', 'walls', 'furn', 'floor', 'trim', 'items', 'doors']) { G[k] = new THREE.Group(); scene.add(G[k]); }
+const pickables = [];
+let api, SET, CAT, appVersion, trimMat;
+
+async function start() {
+  let html;
+  try {
+    [html, CAT] = await Promise.all([
+      fetch('index.html', { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error('app page ' + r.status); return r.text(); }),
+      fetch('design/catalog.json', { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error('catalog ' + r.status); return r.json(); }),
+    ]);
+    const x = extract(html); SET = x.SET; appVersion = x.version;
+    const C = CAT.materials, mf = key => C[key] || { name: key, color: '#cccccc', status: 'tbd' };
+    const paint = new THREE.MeshStandardMaterial({ color: liveColor(CAT.walls, mf(CAT.walls)), roughness: 0.92 }); LIVE[CAT.walls] = [paint];
+    const ctx = {
+      G, pickables, THREE,
+      MAT: { brick: paint, brickBlind: paint, glass: new THREE.MeshStandardMaterial({ color: 0xd8ecf5, transparent: true, opacity: 0.12, roughness: 0.05, depthWrite: false }) },
+      FURN: new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.7 }),
+      mat: (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9, ...o }),
+    };
+    const prelude = 'const { shell, plan, framing, electrical, plumbing, hvac } = SET; const { G, pickables, MAT, FURN, mat } = ctx;\n';
+    const ret = '\nreturn { buildShell, wallBoxes, buildFurniture, M, BX, BY, X0, Y0, F, CEIL_H, FC, ftIn };';
+    api = new Function('THREE', 'SET', 'ctx', prelude + x.code + ret)(THREE, SET, ctx);
+    api.buildShell();
+    for (const w of SET.framing.walls) api.wallBoxes(w, true, paint);
+    api.buildFurniture();
+    for (const m of G.shell.children) if (m.material === ctx.MAT.glass) m.castShadow = false;
+    recolorCabinets(mf);
+    buildFloors(mf); buildCeiling(mf(CAT.ceiling)); buildTrim(mf(CAT.trim)); buildItems(); buildOutside();
+    buildColliders(); buildDoors(mf(CAT.doors || CAT.trim)); buildColliders(); buildRoomMenu(); drawMap();
+    goTo(entry());
+    status('');
+  } catch (e) { console.error(e); status('Could not build the walkthrough: ' + e.message); }
+}
+
+// the kitchen's cabinets and the counters get the catalog's colours; other cabinet-coloured pieces (vanities) theirs
+function recolorCabinets(mf) {
+  const cab = new THREE.Color(api.FC.cab), stone = new THREE.Color(api.FC.stone);
+  const kc = new THREE.Color(liveColor(CAT.kitchenCabinets, mf(CAT.kitchenCabinets))), oc = new THREE.Color(liveColor(CAT.otherCabinets, mf(CAT.otherCabinets))), ct = new THREE.Color(liveColor(CAT.counters, mf(CAT.counters)));
+  const idx = { k: [], o: [], c: [] };
+  const near = (a, r, g, b) => Math.abs(a.r - r) + Math.abs(a.g - g) + Math.abs(a.b - b) < 0.004;
+  for (const m of G.furn.children) {
+    const col = m.geometry.attributes.color; if (!col) continue;
+    const kitchen = /kitchen|island|cabinet|oven|fridge|pantry/i.test(m.userData.text || '');
+    const to = kitchen ? kc : oc;
+    for (let i = 0; i < col.count; i++) {
+      const r = col.getX(i), g = col.getY(i), b = col.getZ(i);
+      if (near(cab, r, g, b)) { col.setXYZ(i, to.r, to.g, to.b); idx[kitchen ? 'k' : 'o'].push([col, i]); } else if (near(stone, r, g, b)) { col.setXYZ(i, ct.r, ct.g, ct.b); idx.c.push([col, i]); }
+    }
+    col.needsUpdate = true;
+  }
+  const colorSetter = list => ({ isColorAttr: true, set(c) { const done = new Set(); for (const [a, i] of list) { a.setXYZ(i, c.r, c.g, c.b); done.add(a); } for (const a of done) a.needsUpdate = true; } });
+  (LIVE[CAT.kitchenCabinets] = LIVE[CAT.kitchenCabinets] || []).push(colorSetter(idx.k));
+  (LIVE[CAT.otherCabinets] = LIVE[CAT.otherCabinets] || []).push(colorSetter(idx.o));
+  (LIVE[CAT.counters] = LIVE[CAT.counters] || []).push(colorSetter(idx.c));
+}
+
+// plan rectangle -> a flat quad at height y with world-space UVs so textures keep their real size
+function quad(x1, x2, y1, y2, y, material, tile, run, down) {
+  const a = api.M(Math.min(x1, x2), Math.min(y1, y2)), b = api.M(Math.max(x1, x2), Math.max(y1, y2));
+  const P = [[a.x, a.z], [b.x, a.z], [b.x, b.z], [a.x, b.z]], [tw, th] = tile || [1, 1];
+  const pos = [];
+  for (const [x, z] of P) pos.push(x, y, z);
+  const uvs = P.flatMap(([x, z]) => run === 'ns' ? [x / tw, z / th] : [z / tw, x / th]);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  g.setIndex(down ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]); g.computeVertexNormals();
+  return new THREE.Mesh(g, material);
+}
+function finishData(F, where) { return { kind: 'finish', finish: F, text: `${F.name}${where ? ' — ' + where : ''}` }; }
+function roomNames() {
+  // the plan's room-name labels, the same filter the app uses for its furniture
+  return SET.plan.labels.filter(([, , t, s]) => s >= 8 && /^[A-Za-z0-9][A-Za-z0-9 &]*$/.test(t) && /[A-Za-z]{2}/.test(t) && !/^(TV|Hall|Hallway|Elev|Stair|N|S)\b/.test(t));
+}
+function buildFloors(mf) {
+  const { X0, Y0, BX, BY, F } = api, st = SET.shell.core.stair;
+  const mats = {};
+  const matOf = key => mats[key] || (mats[key] = finishMaterial(mf(key), { polygonOffset: true, polygonOffsetFactor: -1 - Object.keys(mats).length, polygonOffsetUnits: -1 }));
+  const floorKey = CAT.floors['*'] || 'lvp';
+  const IX0 = X0 + F, IX1 = BX - F, IY0 = Y0 + F, IY1 = BY - F;
+  for (const [x1, x2, y1, y2] of [[IX0, st[0], IY0, IY1], [st[1], IX1, IY0, IY1], [st[0], st[1], IY0, st[2]], [st[0], st[1], st[3], IY1]]) {
+    const m = matOf(floorKey), q = quad(x1, x2, y1, y2, 0.004, m, m.userData.tile, mf(floorKey).run);
+    q.receiveShadow = true; q.userData = finishData(mf(floorKey), 'floor'); pickables.push(q); G.floor.add(q);
+  }
+  // room overrides, largest first so a small room inside a big one (the powder in the office) wins
+  const names = roomNames(), list = [];
+  for (const [x1, x2, y1, y2, type] of SET.plan.rooms) {
+    if (type === 'live' || type === 'fixed') continue;
+    const inside = names.filter(([lx, ly]) => lx > x1 && lx < x2 && ly > y1 && ly < y2);
+    if (!inside.length) continue;
+    const cx = (x1 + x2) / 2, cy = (y1 + y2) / 2, nm = inside.sort((p, q) => Math.hypot(p[0] - cx, p[1] - cy) - Math.hypot(q[0] - cx, q[1] - cy))[0][2];
+    const key = CAT.floors[nm]; if (key) list.push([x1, x2, y1, y2, key, nm]);
+  }
+  for (const r of CAT.floorRects || []) list.push([...r.rect, r.material, r.note || '']);
+  list.sort((p, q) => (q[1] - q[0]) * (q[3] - q[2]) - (p[1] - p[0]) * (p[3] - p[2]));
+  for (const [x1, x2, y1, y2, key, nm] of list) {
+    const m = matOf(key), q = quad(x1, x2, y1, y2, 0.006, m, m.userData.tile, mf(key).run);
+    q.receiveShadow = true; q.userData = finishData(mf(key), nm + ' floor'); pickables.push(q); G.floor.add(q);
+  }
+}
+function buildCeiling(F) {
+  const { X0, Y0, BX, BY, CEIL_H } = api;
+  const m = new THREE.MeshStandardMaterial({ color: liveColor(CAT.ceiling, F), roughness: 0.95, emissive: 0xffffff, emissiveIntensity: 0.18 }); LIVE[CAT.ceiling] = [m];
+  const q = quad(X0, BX, Y0, BY, CEIL_H, m, null, 'ns', true);
+  q.castShadow = true; q.receiveShadow = false; q.userData = finishData(F, 'ceiling'); pickables.push(q); G.floor.add(q);
+}
+function buildOutside() {
+  const g = new THREE.Mesh(new THREE.PlaneGeometry(800, 800), new THREE.MeshStandardMaterial({ color: 0x9a9a78, roughness: 1 }));
+  g.rotation.x = -Math.PI / 2; g.position.y = -12; g.receiveShadow = true; scene.add(g);
+}
+
+// ---------------------------------------------------------------- alder trim: base on every wall face, casing at openings, window stools
+function buildTrim(F) {
+  const m = new THREE.MeshStandardMaterial({ color: liveColor(CAT.trim, F), roughness: 0.6, map: grainTexture() });
+  (LIVE[CAT.trim] = LIVE[CAT.trim] || []).push(m); trimMat = m;
+  const T = 0.75 / 12, BASE = 5 / 12, CAS = 3.25 / 12, data = finishData(F, 'trim');
+  const add = (w, h, d, x, y, z) => { const b = new THREE.Mesh(woodBox(w, h, d), m); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true; b.userData = data; pickables.push(b); G.trim.add(b); };
+  const bb = new THREE.Box3();
+  // interior walls: every full-height box that stands on the floor gets base on both faces
+  for (const w of G.walls.children) {
+    const p = w.geometry.parameters; if (!p || p.width === undefined) continue;
+    bb.setFromObject(w); if (bb.min.y > 0.02) continue;
+    const sx = bb.max.x - bb.min.x, sz = bb.max.z - bb.min.z, cx = (bb.min.x + bb.max.x) / 2, cz = (bb.min.z + bb.max.z) / 2;
+    if (Math.min(sx, sz) > 0.7) continue;
+    if (sx < sz) add(sx + 2 * T, BASE, sz, cx, BASE / 2, cz); else add(sx, BASE, sz + 2 * T, cx, BASE / 2, cz);
+  }
+  // exterior walls: base on the inside face of each band that reaches the floor, kept inside the room
+  const { X0, Y0, BX, BY, F: FIN } = api, lo = api.M(X0 + FIN, Y0 + FIN), hi = api.M(BX - FIN, BY - FIN);
+  for (const s of G.shell.children) {
+    bb.setFromObject(s); if (bb.min.y > 0.02 || s.material.transparent) continue;
+    const sx = bb.max.x - bb.min.x, sz = bb.max.z - bb.min.z;
+    if (sx < sz) { const x = Math.abs(bb.min.x - lo.x) < Math.abs(bb.max.x - hi.x) ? lo.x + T / 2 : hi.x - T / 2; const z1 = Math.max(bb.min.z, lo.z), z2 = Math.min(bb.max.z, hi.z); if (z2 > z1) add(T, BASE, z2 - z1, x, BASE / 2, (z1 + z2) / 2); }
+    else { const z = Math.abs(bb.min.z - lo.z) < Math.abs(bb.max.z - hi.z) ? lo.z + T / 2 : hi.z - T / 2; const x1 = Math.max(bb.min.x, lo.x), x2 = Math.min(bb.max.x, hi.x); if (x2 > x1) add(x2 - x1, BASE, T, (x1 + x2) / 2, BASE / 2, z); }
+  }
+  // door and cased-opening casing, both faces
+  for (const w of SET.framing.walls) for (const o of w.openings) {
+    if (o.kind === 'hoistway') continue;
+    const a = o.kind === 'pocket' ? o.leaf_lo : o.lo, b = o.kind === 'pocket' ? o.leaf_hi : o.hi, h = Math.min(o.h, 8.25);
+    if (b - a < 0.5) continue;
+    const seg = w.segs.find(s => s.lo <= a + 0.01 && s.hi >= b - 0.01) || w.segs[0], t = seg.t, k = w.alongX ? w.y1 : w.x1;
+    for (const f of [-1, 1]) {
+      const across = k + f * (t / 2 + T / 2);
+      const piece = (u1, u2, z1, z2) => {
+        const P = w.alongX ? api.M((u1 + u2) / 2, across) : api.M(across, (u1 + u2) / 2), L = u2 - u1;
+        if (w.alongX) add(T, z2 - z1, L, P.x, (z1 + z2) / 2, P.z); else add(L, z2 - z1, T, P.x, (z1 + z2) / 2, P.z);
+      };
+      piece(a - CAS, a, 0, h); piece(b, b + CAS, 0, h); piece(a - CAS, b + CAS, h, h + CAS);
+    }
+  }
+  // windows: drywall returns, so a stool and an apron only (2026-11-08 trim takeoff)
+  const blinded = new Set(SET.plan.blinded.map(([w, a]) => w + ':' + a.toFixed(1)));
+  const SILL = 2.5;
+  for (const win of SET.shell.windows) {
+    if (blinded.has(win.wall + ':' + win.a.toFixed(1))) continue;
+    const a = win.a - FIN - 0.15, b = win.b + FIN + 0.15, L = b - a, mid = (a + b) / 2, D = 3.5 / 12;
+    const at = { west: [mid, Y0 + FIN, 1, 'y'], east: [mid, BY - FIN, -1, 'y'], north: [X0 + FIN, mid, 1, 'x'], south: [BX - FIN, mid, -1, 'x'] }[win.wall];
+    const [px, py, dir, ax] = at;
+    const P = ax === 'y' ? api.M(px, py + dir * (D / 2 - 0.12)) : api.M(px + dir * (D / 2 - 0.12), py);
+    const A = ax === 'y' ? api.M(px, py + dir * T / 2) : api.M(px + dir * T / 2, py);
+    if (ax === 'y') { add(D + 0.24, T, L, P.x, SILL, P.z); add(T, CAS, L - 0.3, A.x, SILL - CAS / 2 - T / 2, A.z); }
+    else { add(L, T, D + 0.24, P.x, SILL, P.z); add(L - 0.3, CAS, T, A.x, SILL - CAS / 2 - T / 2, A.z); }
+  }
+}
+
+// ---------------------------------------------------------------- doors: knotty alder 2-panel arch plank, 80" (Menards Mastercraft, 2026-11-26)
+// The plan has no hinge side, so swing doors stand open into the room (the side with the longer view through the
+// door), hinged on the low end; D19 swings out. Pockets show their edge, the coat-closet bifold is closed.
+function buildDoors(F) {
+  const T = 1.375 / 12, H = 80 / 12, data = { kind: 'finish', finish: F, text: F.name + ' — door' };
+  const m = new THREE.MeshStandardMaterial({ color: liveColor(CAT.doors || CAT.trim, F), roughness: 0.6, map: grainTexture() });
+  (LIVE[CAT.doors || CAT.trim] = LIVE[CAT.doors || CAT.trim] || []).push(m);
+  const groove = new THREE.MeshStandardMaterial({ color: 0x6a4428, roughness: 0.8, transparent: true, opacity: 0.55 });
+  const brass = new THREE.MeshStandardMaterial({ color: 0x2b2b2b, roughness: 0.35, metalness: 0.6 });
+  const reach = (px, py, dx, dy) => { let d = 0; while (d < 30) { const P = api.M(px + dx * d, py + dy * d); if (blocked(P.x, P.z, 0.1)) break; d += 0.25; } return d; };
+  for (const w of SET.framing.walls) for (const o of w.openings) {
+    if (!['swing', 'pocket', 'bifold'].includes(o.kind)) continue;
+    const k = w.alongX ? w.y1 : w.x1, seg = w.segs.find(s => s.lo <= o.leaf_lo + 0.01 && s.hi >= o.leaf_hi - 0.01) || w.segs[0], t = seg.t;
+    const a = o.leaf_lo, b = o.leaf_hi, W = b - a - 0.02, mid = (a + b) / 2;
+    // u: along the wall, v: across it (plan feet), z up
+    const P = (u, v) => w.alongX ? api.M(u, v) : api.M(v, u);
+    const slab = (u1, u2, v1, v2, z1, z2, mat = m) => {
+      const A = P(Math.min(u1, u2), Math.min(v1, v2)), B = P(Math.max(u1, u2), Math.max(v1, v2));
+      const bx = new THREE.Mesh(woodBox(Math.abs(B.x - A.x), z2 - z1, Math.abs(B.z - A.z)), mat);
+      bx.position.set((A.x + B.x) / 2, (z1 + z2) / 2, (A.z + B.z) / 2); bx.castShadow = bx.receiveShadow = true; bx.userData = data; pickables.push(bx); G.doors.add(bx); return bx;
+    };
+    const across = f => w.alongX ? reach(mid, k + f * (t / 2 + 0.3), 0, f) : reach(k + f * (t / 2 + 0.3), mid, f, 0);
+    if (o.kind === 'swing') {
+      const into = across(1) >= across(-1) ? 1 : -1, f = o.swing === 'out' ? -into : into;
+      const v0 = k + f * (t / 2), v1 = v0 + f * W, u0 = a + 0.06;
+      slab(u0, u0 + T, v0, v1, 0.04, H);
+      // two arch-top panels on each face, drawn as dark grooves
+      for (const side of [-1, 1]) {
+        const uu = side < 0 ? u0 - 0.003 : u0 + T + 0.003;
+        for (const [z1, z2] of [[0.9, 2.9], [3.4, H - 0.6]]) {
+          const g1 = v0 + f * 0.33, g2 = v1 - f * 0.33;
+          slab(uu - 0.002, uu + 0.002, g1, g2, z1, z1 + 0.02, groove); slab(uu - 0.002, uu + 0.002, g1, g2, z2, z2 + 0.02, groove);
+          slab(uu - 0.002, uu + 0.002, g1, g1 + f * 0.02, z1, z2, groove); slab(uu - 0.002, uu + 0.002, g2 - f * 0.02, g2, z1, z2, groove);
+        }
+        slab(uu - side * 0.12, uu, v1 - f * 0.3, v1 - f * 0.22, 2.95, 3.05, brass);   // lever
+      }
+    } else if (o.kind === 'pocket') {
+      const pocketLo = o.lo < o.leaf_lo - 0.1;                        // the pocket side
+      const e = pocketLo ? a : b, u1 = pocketLo ? e - 0.05 : e + 0.05, u2 = pocketLo ? e + 0.35 : e - 0.35;
+      slab(Math.min(u1, u2), Math.max(u1, u2), k - T / 2, k + T / 2, 0.04, H);
+    } else {
+      const n = 4, pw = W / n;
+      for (let i = 0; i < n; i++) slab(a + i * pw + 0.01, a + (i + 1) * pw - 0.01, k - T / 2 + (i % 2 ? 0.04 : -0.04), k + T / 2 + (i % 2 ? 0.04 : -0.04), 0.04, H);
+    }
+  }
+}
+
+// ---------------------------------------------------------------- catalog items
+function buildItems() {
+  const { ns, ew } = SET.shell;
+  for (const it of CAT.items || []) {
+    if (!it.at || !it.size) continue;
+    const px = ns - it.at[0], py = ew - it.at[1], P = api.M(px, py);
+    const [w, d, h] = it.size.map(v => v / 12), z = (it.z || 0) / 12;
+    const mat = new THREE.MeshStandardMaterial({ color: it.color || '#bbbbbb', roughness: it.roughness ?? 0.7, metalness: it.metal ?? 0 });
+    let geo, y = z + h / 2;
+    if (it.shape === 'cylinder') geo = new THREE.CylinderGeometry(w / 2, w / 2, h, 32);
+    else if (it.shape === 'rug') { geo = new THREE.BoxGeometry(w, 0.4 / 12, d); y = 0.012; }
+    else if (it.shape === 'pendant') { geo = new THREE.CylinderGeometry(w * 0.3, w / 2, h, 32, 1, true); y = z + h / 2; }
+    else geo = new THREE.BoxGeometry(w, h, d);
+    const m = new THREE.Mesh(geo, mat); m.position.set(P.x, y, P.z); m.rotation.y = -THREE.MathUtils.degToRad(it.rot || 0);
+    m.castShadow = it.shape !== 'rug'; m.receiveShadow = true;
+    m.userData = { kind: 'item', item: it, text: it.name };
+    if (it.image) new THREE.TextureLoader().load(it.image, t => { t.colorSpace = THREE.SRGBColorSpace; mat.map = t; mat.color.set(0xffffff); mat.needsUpdate = true; });
+    pickables.push(m); G.items.add(m);
+    if (it.shape === 'pendant') { const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, api.CEIL_H - z - h, 6), new THREE.MeshStandardMaterial({ color: 0x222222 })); cord.position.set(P.x, (api.CEIL_H + z + h) / 2, P.z); G.items.add(cord); }
+  }
+}
+
+// ---------------------------------------------------------------- moving around: boxes you can't walk through
+const R = 0.7;                                                  // the chair or your shoulders, about 17" from centre
+let solids = [];
+function buildColliders() {
+  const bb = new THREE.Box3();
+  solids = [];
+  for (const g of [G.walls, G.shell, G.furn, G.items, G.doors]) for (const m of g.children) {
+    bb.setFromObject(m); if (bb.isEmpty() || bb.min.y > 2.2 || bb.max.y < 0.35) continue;
+    solids.push([bb.min.x, bb.max.x, bb.min.z, bb.max.z]);
+  }
+  for (const r of [SET.shell.core.stair, SET.shell.core.elevator]) { const a = api.M(r[0], r[2]), b = api.M(r[1], r[3]); solids.push([a.x, b.x, a.z, b.z]); }
+}
+const blocked = (x, z, r = R) => solids.some(([x1, x2, z1, z2]) => x > x1 - r && x < x2 + r && z > z1 - r && z < z2 + r);
+const me = { x: 0, z: 0, yaw: 0, pitch: -0.05, eye: 4.0 };
+const EYE = { seated: 47 / 12, standing: 64 / 12 };
+let eyeMode = localStorage.getItem('zr-walk-eye') || 'seated';
+function setEye(m) { eyeMode = m; me.eye = EYE[m]; $('eye').textContent = m === 'seated' ? 'Seated' : 'Standing'; localStorage.setItem('zr-walk-eye', m); }
+$('eye').addEventListener('click', () => setEye(eyeMode === 'seated' ? 'standing' : 'seated'));
+setEye(eyeMode);
+
+function freeSpot(x, z) {
+  if (!blocked(x, z)) return [x, z];
+  for (let r = 0.5; r < 12; r += 0.5) for (let a = 0; a < 16; a++) { const nx = x + r * Math.cos(a * Math.PI / 8), nz = z + r * Math.sin(a * Math.PI / 8); if (!blocked(nx, nz)) return [nx, nz]; }
+  return [x, z];
+}
+function inside(x, z) { const lo = api.M(api.X0 + api.F, api.Y0 + api.F), hi = api.M(api.BX - api.F, api.BY - api.F); return x > lo.x && x < hi.x && z > lo.z && z < hi.z; }
+function openYaw(x, z) {
+  // face the longest clear view from here
+  let best = 0, bestD = -1;
+  for (let a = 0; a < 16; a++) {
+    const yaw = a * Math.PI / 8, dx = -Math.sin(yaw), dz = -Math.cos(yaw); let d = 0;
+    while (d < 60 && inside(x + dx * d, z + dz * d) && !blocked(x + dx * d, z + dz * d, 0.2)) d += 0.25;
+    if (d > bestD) { bestD = d; best = yaw; }
+  }
+  return best;
+}
+function goTo([px, py], yaw) {
+  const P = api.M(px, py), [x, z] = freeSpot(P.x, P.z);
+  me.x = x; me.z = z; me.yaw = yaw ?? openYaw(x, z); me.pitch = -0.05; drawMap();
+}
+const entry = () => { const e = SET.plan.labels.find(l => l[2] === 'open / entry'); return e ? [e[0], e[1]] : [34, 30]; };
+function buildRoomMenu() {
+  const sel = $('room'), seen = new Set();
+  const list = [['Entry', ...entry()], ...roomNames().map(([x, y, t]) => [t, x, y])];
+  for (const [t, x, y] of list) { if (seen.has(t)) continue; seen.add(t); const o = document.createElement('option'); o.value = x + ',' + y; o.textContent = t; sel.append(o); }
+  sel.addEventListener('change', () => { if (sel.value) goTo(sel.value.split(',').map(Number)); sel.value = ''; sel.blur(); });
+}
+
+// ---------------------------------------------------------------- input: joystick, look-drag, keys, tap to identify
+const joy = { x: 0, y: 0, id: null };
+const J = $('joy'), K = $('knob');
+J.addEventListener('pointerdown', e => { joy.id = e.pointerId; J.setPointerCapture(e.pointerId); moveJoy(e); e.preventDefault(); });
+J.addEventListener('pointermove', e => { if (e.pointerId === joy.id) moveJoy(e); });
+const endJoy = e => { if (e.pointerId !== joy.id) return; joy.id = null; joy.x = joy.y = 0; K.style.transform = ''; };
+J.addEventListener('pointerup', endJoy); J.addEventListener('pointercancel', endJoy);
+function moveJoy(e) {
+  const r = J.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, max = r.width / 2 - 14;
+  let dx = e.clientX - cx, dy = e.clientY - cy; const L = Math.hypot(dx, dy); if (L > max) { dx *= max / L; dy *= max / L; }
+  joy.x = dx / max; joy.y = dy / max; K.style.transform = `translate(${dx}px, ${dy}px)`;
+  $('hint').hidden = true;
+}
+const look = new Map();
+const cv = renderer.domElement;
+cv.addEventListener('pointerdown', e => { look.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now() }); cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointermove', e => {
+  const p = look.get(e.pointerId); if (!p) return;
+  const s = e.pointerType === 'touch' ? 0.006 : 0.004;
+  me.yaw += (e.clientX - p.x) * s; me.pitch = Math.max(-1.2, Math.min(1.2, me.pitch + (e.clientY - p.y) * s));
+  p.x = e.clientX; p.y = e.clientY;
+});
+const endLook = e => {
+  const p = look.get(e.pointerId); look.delete(e.pointerId); if (!p) return;
+  if (Math.hypot(e.clientX - p.sx, e.clientY - p.sy) < 6 && performance.now() - p.t < 400) tap(e);
+};
+cv.addEventListener('pointerup', endLook); cv.addEventListener('pointercancel', e => look.delete(e.pointerId));
+const keys = new Set();
+addEventListener('keydown', e => { if (e.target.tagName === 'SELECT') return; keys.add(e.key.toLowerCase()); });
+addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
+addEventListener('blur', () => keys.clear());
+
+const ray = new THREE.Raycaster();
+function tap(e) {
+  ray.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), camera);
+  const hit = ray.intersectObjects(pickables, false)[0];
+  if (!hit) { $('card').hidden = true; return; }
+  showCard(hit.object.userData);
+}
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const tagOf = s => s === 'chosen' ? '<span class="tag">chosen</span>' : '<span class="tag tbd">not picked yet</span>';
+function showCard(d) {
+  let h;
+  if (d.kind === 'finish') { const F = d.finish; h = `<h3>${esc(F.name)} ${tagOf(F.status)}</h3><p class="muted">${esc(d.text.split(' — ')[1] || '')}</p><p>${esc(F.product || '')}</p>${F.link ? `<p><a href="${esc(F.link)}" target="_blank" rel="noopener">Product page</a></p>` : ''}`; }
+  else if (d.kind === 'item') { const I = d.item; h = `<h3>${esc(I.name)} ${tagOf(I.status || 'chosen')}</h3><p>${esc(I.product || '')}${I.price ? ' · $' + esc(I.price) : ''}</p>${I.link ? `<p><a href="${esc(I.link)}" target="_blank" rel="noopener">Product page</a></p>` : ''}`; }
+  else h = `<p>${esc(d.text || 'Part of the model')}</p>`;
+  $('cardbody').innerHTML = h; $('card').hidden = false;
+}
+$('card').querySelector('.x').addEventListener('click', () => { $('card').hidden = true; });
+
+// ---------------------------------------------------------------- finishes panel
+$('finbtn').addEventListener('click', () => {
+  const C = CAT.materials, used = [['Floors', [...new Set(Object.values(CAT.floors).concat((CAT.floorRects || []).map(r => r.material)))]], ['Walls and ceiling', [CAT.walls, CAT.ceiling]], ['Trim and doors', [CAT.trim, CAT.doors]], ['Kitchen', [CAT.kitchenCabinets, CAT.counters]], ['Baths', [CAT.otherCabinets]]];
+  let h = `<h2>Finishes</h2><p class="muted">Model from the app ${esc(appVersion)}; finishes list updated ${esc(CAT.updated)}. Send me a product link and where it goes, and I'll add it here. Colours you try below stay on this device until you tell me to keep them.</p>`;
+  const tweak = new Set([CAT.walls, CAT.ceiling, CAT.counters, CAT.trim, CAT.kitchenCabinets, CAT.otherCabinets]);
+  for (const [title, keys] of used) {
+    h += `<h4>${title}</h4>`;
+    for (const k of keys) { const F = C[k]; if (!F) continue; const rooms = title === 'Floors' ? Object.entries(CAT.floors).filter(([, v]) => v === k).map(([r]) => r === '*' ? 'everywhere else' : r).join(', ') : '';
+      h += `<div class="fin"><div class="sw" style="${swatch(F)}"></div><div><b>${esc(F.name)}</b>${tagOf(F.status)}<br><span class="muted">${esc(F.product || '')}</span>${rooms ? `<br>${esc(rooms)}` : ''}${F.link ? `<br><a href="${esc(F.link)}" target="_blank" rel="noopener">Product page</a>` : ''}${tweakHtml(k, F, tweak)}</div></div>`; }
+  }
+  h += `<h4>Items</h4>`;
+  if (!(CAT.items || []).length) h += `<p class="muted">None added yet.</p>`;
+  for (const I of CAT.items || []) h += `<div class="fin"><div class="sw" style="background:${esc(I.color || '#bbb')}"></div><div><b>${esc(I.name)}</b>${tagOf(I.status || 'chosen')}<br><span class="muted">${esc(I.product || '')}</span>${I.link ? `<br><a href="${esc(I.link)}" target="_blank" rel="noopener">Product page</a>` : ''}</div></div>`;
+  $('panelbody').innerHTML = h; $('panel').hidden = false;
+});
+$('panel').querySelector('.x').addEventListener('click', () => { $('panel').hidden = true; });
+function tweakHtml(k, F, tweak) {
+  if (!tweak.has(k)) return '';
+  const cur = liveColor(k, F);
+  let h = `<div class="try">Try: <input type="color" data-key="${esc(k)}" value="${esc(cur)}" aria-label="Try a colour for ${esc(F.name)}">`;
+  for (const [n, c] of Object.entries(F.stains || {})) h += ` <button class="chip" data-key="${esc(k)}" data-color="${esc(c)}" aria-pressed="${cur.toLowerCase() === c.toLowerCase()}"><i style="background:${esc(c)}"></i>${esc(n)}</button>`;
+  if (TRY[k]) h += ` <button class="chip" data-key="${esc(k)}" data-color="">Reset</button>`;
+  return h + '</div>';
+}
+// trim and doors share one stain
+const applyTry = (k, c) => { setTry(k, c); if (k === CAT.trim && CAT.doors) setTry(CAT.doors, c); };
+$('panelbody').addEventListener('input', e => { const i = e.target.closest('input[type=color]'); if (i) applyTry(i.dataset.key, i.value); });
+$('panelbody').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; applyTry(b.dataset.key, b.dataset.color || null); $('finbtn').click(); });
+
+// ---------------------------------------------------------------- the plan map: where you are, tap to jump
+const map = $('map'), mctx = map.getContext('2d');
+let mapScale = 3;
+function drawMap() {
+  if (!api || map.hidden) return;
+  const { X0, Y0, BX, BY } = api, W = BY - Y0, H = BX - X0;
+  mapScale = Math.min((innerWidth < 600 ? 96 : 150) / W, (innerHeight * 0.36) / H);
+  map.style.top = (document.querySelector('.bar').getBoundingClientRect().bottom + 6) + 'px';
+  const dpr = devicePixelRatio || 1, cw = Math.round(W * mapScale + 12), ch = Math.round(H * mapScale + 12);
+  if (map.width !== cw * dpr) { map.width = cw * dpr; map.height = ch * dpr; map.style.width = cw + 'px'; map.style.height = ch + 'px'; }
+  const c = mctx; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, cw, ch);
+  const sx = py => 6 + (py - Y0) * mapScale, sy = px => 6 + (px - X0) * mapScale;   // north up, east right
+  c.fillStyle = '#fff'; c.fillRect(sx(Y0), sy(X0), W * mapScale, H * mapScale);
+  c.strokeStyle = '#8d8378'; c.lineWidth = 2; c.strokeRect(sx(Y0), sy(X0), W * mapScale, H * mapScale);
+  c.strokeStyle = '#3a352e'; c.lineWidth = 1.4;
+  for (const w of SET.framing.walls) { c.beginPath(); c.moveTo(sx(w.y1), sy(w.x1)); c.lineTo(sx(w.y2), sy(w.x2)); c.stroke(); }
+  const px = me.z + (X0 + BX) / 2, py = me.x + (Y0 + BY) / 2, X = sx(py), Y = sy(px);
+  const a = -me.yaw - Math.PI / 2;
+  c.fillStyle = 'rgba(180,70,47,.25)'; c.beginPath(); c.moveTo(X, Y); c.arc(X, Y, 22, a - 0.6, a + 0.6); c.closePath(); c.fill();
+  c.fillStyle = '#b4462f'; c.beginPath(); c.arc(X, Y, 4, 0, Math.PI * 2); c.fill();
+}
+map.addEventListener('pointerdown', e => {
+  const r = map.getBoundingClientRect(), { X0, Y0 } = api;
+  const py = Y0 + (e.clientX - r.left - 6) / mapScale, px = X0 + (e.clientY - r.top - 6) / mapScale;
+  goTo([px, py], me.yaw); e.preventDefault();
+});
+$('mapbtn').addEventListener('click', () => { map.hidden = !map.hidden; $('mapbtn').setAttribute('aria-pressed', String(!map.hidden)); drawMap(); });
+addEventListener('resize', drawMap);
+
+// ---------------------------------------------------------------- loop
+let last = performance.now(), mapT = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (!api) return;
+  let f = -joy.y, s = joy.x;
+  if (keys.has('w') || keys.has('arrowup')) f += 1;
+  if (keys.has('s') || keys.has('arrowdown')) f -= 1;
+  if (keys.has('a')) s -= 1;
+  if (keys.has('d')) s += 1;
+  if (keys.has('arrowleft') || keys.has('q')) me.yaw += 1.8 * dt;
+  if (keys.has('arrowright') || keys.has('e')) me.yaw -= 1.8 * dt;
+  if (joy.id !== null && Math.abs(joy.x) > 0.25) { me.yaw -= joy.x * 1.4 * dt; s = 0; }   // on the stick, sideways turns
+  const L = Math.hypot(f, s);
+  if (L > 0.05) {
+    const sp = (keys.has('shift') ? 9 : 4.5) * dt * Math.min(1, L) / L;
+    const dx = (-Math.sin(me.yaw) * f + Math.cos(me.yaw) * s) * sp, dz = (-Math.cos(me.yaw) * f - Math.sin(me.yaw) * s) * sp;
+    if (!blocked(me.x + dx, me.z)) me.x += dx;
+    if (!blocked(me.x, me.z + dz)) me.z += dz;
+  }
+  camera.position.set(me.x, me.eye, me.z);
+  camera.rotation.set(-me.pitch, me.yaw, 0);
+  sun.target.position.set(me.x, 0, me.z); sun.position.set(me.x - 60, 70, me.z + 40); sun.target.updateMatrixWorld();
+  if ((mapT += dt) > 0.08) { mapT = 0; drawMap(); }
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(frame);
+window.walk = { goTo, me };
+start();
+</script>
+</body>
+</html>

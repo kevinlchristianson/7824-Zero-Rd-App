@@ -287,9 +287,15 @@ async function start() {
     };
     const prelude = 'const { shell, plan, framing, electrical, plumbing, hvac } = SET; const { G, pickables, MAT, FURN, mat } = ctx;\n';
     const ret = '\nreturn { buildShell, wallBoxes, buildFurniture, M, BX, BY, X0, Y0, F, CEIL_H, FC, ftIn, KITCHEN };';
+    // as built: 80" doors in openings 80-3/4" to the head jamb (cased openings keep their height); windows from the catalog
+    const DH = (CAT.doorOpeningIn || 80.75) / 12;
+    for (const w of SET.framing.walls) for (const o of w.openings) if (['swing', 'pocket', 'bifold'].includes(o.kind)) o.h = DH;
+    const WN = CAT.window || { sill: 30, height: 67 };
+    x.code = x.code.replace(/WIN_SILL = [\d.]+, WIN_HEAD = [\d.]+/, `WIN_SILL = ${WN.sill / 12}, WIN_HEAD = ${(WN.sill + WN.height) / 12}`);
     api = new Function('THREE', 'SET', 'ctx', prelude + x.code + ret)(THREE, SET, ctx);
     api.buildShell();
     for (const w of SET.framing.walls) api.wallBoxes(w, true, paint);
+    paintAccents(mf, paint);
     api.buildFurniture();
     for (const m of G.shell.children) if (m.material === ctx.MAT.glass) m.castShadow = false;
     recolorCabinets(mf);
@@ -371,6 +377,20 @@ function buildAppliances() {
       const pl = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
       pl.position.set(P.x, (z1 + z2) / 24, P.z); if (s > 0) pl.rotation.y = Math.PI;
       pl.receiveShadow = true; pl.userData = { kind: 'item', item: { status: 'chosen', ...a }, text: a.name }; pickables.push(pl); G.items.add(pl);
+    }
+  }
+}
+
+// accent walls: one face of a wall's boxes in another colour. Box faces are +x, -x, +y, -y, +z, -z; model x is plan east
+function paintAccents(mf, paint) {
+  const FACE = { east: [0], west: [1], south: [4], north: [5], both: [0, 1, 4, 5] };
+  for (const a of CAT.accentWalls || []) {
+    const F = mf(a.paint), m = new THREE.MeshStandardMaterial({ color: liveColor(a.paint, F), roughness: 0.92, envMapIntensity: 0.4 });
+    (LIVE[a.paint] = LIVE[a.paint] || []).push(m);
+    for (const w of G.walls.children) {
+      if (!new RegExp('^Wall ' + a.wall + ':').test(w.userData.text || '') || !w.geometry.parameters || w.geometry.parameters.width === undefined) continue;
+      const mats = Array(6).fill(paint); for (const i of FACE[a.side] || []) mats[i] = m;
+      w.material = mats;
     }
   }
 }
@@ -472,7 +492,7 @@ function buildTrim(F) {
   }
   // windows: drywall returns, so a stool and an apron only (2026-11-08 trim takeoff)
   const blinded = new Set(SET.plan.blinded.map(([w, a]) => w + ':' + a.toFixed(1)));
-  const SILL = 2.5;
+  const SILL = (CAT.window || { sill: 30 }).sill / 12;
   for (const win of SET.shell.windows) {
     if (blinded.has(win.wall + ':' + win.a.toFixed(1))) continue;
     const a = win.a - FIN - 0.15, b = win.b + FIN + 0.15, L = b - a, mid = (a + b) / 2, D = 3.5 / 12;
@@ -489,48 +509,86 @@ function buildTrim(F) {
 // The plan has no hinge side, so swing doors stand open into the room (the side with the longer view through the
 // door), hinged on the low end; D19 swings out. Pockets show their edge, the coat-closet bifold is closed.
 function buildDoors(F) {
-  const T = 1.375 / 12, H = 80 / 12, data = { kind: 'finish', finish: F, text: F.name + ' — door' };
+  // each door is a group turning (swing), sliding (pocket) or folding (bifold) about its hinge; tap a door to open or close it
+  const T = 1.375 / 12, H = 80 / 12;
   const m = new THREE.MeshStandardMaterial({ color: liveColor(CAT.doors || CAT.trim, F), roughness: 0.6, map: grainTexture() });
   (LIVE[CAT.doors || CAT.trim] = LIVE[CAT.doors || CAT.trim] || []).push(m);
   const groove = new THREE.MeshStandardMaterial({ color: 0x6a4428, roughness: 0.8, transparent: true, opacity: 0.55 });
-  const brass = new THREE.MeshStandardMaterial({ color: 0x2b2b2b, roughness: 0.35, metalness: 0.6 });
+  const lever = new THREE.MeshStandardMaterial({ color: 0x2b2b2b, roughness: 0.35, metalness: 0.6 });
   const reach = (px, py, dx, dy) => { let d = 0; while (d < 30) { const P = api.M(px + dx * d, py + dy * d); if (blocked(P.x, P.z, 0.1)) break; d += 0.25; } return d; };
+  const part = (grp, w, h, d, x, y, z, mat, data) => { const b = new THREE.Mesh(woodBox(w, h, d), mat); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true; b.userData = data; pickables.push(b); grp.add(b); return b; };
+  // a leaf W wide in a group whose local +x runs along the leaf from its hinge, local z across (zs = side its thickness goes)
+  const leaf = (grp, W, zs, data, levers = true) => {
+    part(grp, W, H, T, W / 2, 0.04 + H / 2, zs * T / 2, m, data);
+    for (const face of [-0.002, zs * T + zs * 0.002]) {
+      for (const [z1, z2] of [[0.9, 2.9], [3.4, H - 0.6]]) {
+        part(grp, W - 0.66, 0.02, 0.004, W / 2, z1, face, groove, data); part(grp, W - 0.66, 0.02, 0.004, W / 2, z2, face, groove, data);
+        part(grp, 0.02, z2 - z1, 0.004, 0.33, (z1 + z2) / 2, face, groove, data); part(grp, 0.02, z2 - z1, 0.004, W - 0.33, (z1 + z2) / 2, face, groove, data);
+      }
+      if (levers) part(grp, 0.09, 0.09, 0.12, W - 0.26, 3.0, face + (face < zs * T / 2 ? -0.06 : 0.06) * (zs || 1), lever, data);
+    }
+  };
+  const yawOf = (dx, dz) => Math.atan2(-dz, dx);
   for (const w of SET.framing.walls) for (const o of w.openings) {
     if (!['swing', 'pocket', 'bifold'].includes(o.kind)) continue;
     const k = w.alongX ? w.y1 : w.x1, seg = w.segs.find(s => s.lo <= o.leaf_lo + 0.01 && s.hi >= o.leaf_hi - 0.01) || w.segs[0], t = seg.t;
     const a = o.leaf_lo, b = o.leaf_hi, W = b - a - 0.02, mid = (a + b) / 2;
-    // u: along the wall, v: across it (plan feet), z up
     const P = (u, v) => w.alongX ? api.M(u, v) : api.M(v, u);
-    const slab = (u1, u2, v1, v2, z1, z2, mat = m) => {
-      const A = P(Math.min(u1, u2), Math.min(v1, v2)), B = P(Math.max(u1, u2), Math.max(v1, v2));
-      const bx = new THREE.Mesh(woodBox(Math.abs(B.x - A.x), z2 - z1, Math.abs(B.z - A.z)), mat);
-      bx.position.set((A.x + B.x) / 2, (z1 + z2) / 2, (A.z + B.z) / 2); bx.castShadow = bx.receiveShadow = true; bx.userData = data; pickables.push(bx); G.doors.add(bx); return bx;
-    };
+    const du = (() => { const p = P(0, 0), q = P(1, 0); return [q.x - p.x, q.z - p.z]; })(), dv = (() => { const p = P(0, 0), q = P(0, 1); return [q.x - p.x, q.z - p.z]; })();
+    const base = yawOf(...du);
+    const zDir = th => [Math.sin(th), Math.cos(th)];                 // where local +z points at yaw th
     const across = f => w.alongX ? reach(mid, k + f * (t / 2 + 0.3), 0, f) : reach(k + f * (t / 2 + 0.3), mid, f, 0);
+    const door = { id: 'D' + o.door, kind: o.kind, open: o.kind !== 'bifold', t: o.kind !== 'bifold' ? 1 : 0, parts: [] };
+    const data = { kind: 'door', door, text: `D${o.door}: ${F.name}, ${Math.round((b - a) * 12)}" ${o.kind === 'pocket' ? 'pocket door' : o.kind === 'bifold' ? 'bifold' : 'swing door'} — tap to open or close` };
     if (o.kind === 'swing') {
       const into = across(1) >= across(-1) ? 1 : -1, f = o.swing === 'out' ? -into : into;
-      const v0 = k + f * (t / 2), v1 = v0 + f * W, u0 = a + 0.06;
-      slab(u0, u0 + T, v0, v1, 0.04, H);
-      // two arch-top panels on each face, drawn as dark grooves
-      for (const side of [-1, 1]) {
-        const uu = side < 0 ? u0 - 0.003 : u0 + T + 0.003;
-        for (const [z1, z2] of [[0.9, 2.9], [3.4, H - 0.6]]) {
-          const g1 = v0 + f * 0.33, g2 = v1 - f * 0.33;
-          slab(uu - 0.002, uu + 0.002, g1, g2, z1, z1 + 0.02, groove); slab(uu - 0.002, uu + 0.002, g1, g2, z2, z2 + 0.02, groove);
-          slab(uu - 0.002, uu + 0.002, g1, g1 + f * 0.02, z1, z2, groove); slab(uu - 0.002, uu + 0.002, g2 - f * 0.02, g2, z1, z2, groove);
-        }
-        slab(uu - side * 0.12, uu, v1 - f * 0.3, v1 - f * 0.22, 2.95, 3.05, brass);   // lever
-      }
+      const g = new THREE.Group(), hp = P(a + 0.03, k + f * (t / 2)); g.position.set(hp.x, 0, hp.z);
+      const zd = zDir(base), zs = (zd[0] * -f * dv[0] + zd[1] * -f * dv[1]) > 0 ? 1 : -1;   // thickness goes into the jamb
+      leaf(g, W - 0.04, zs, data);
+      // open: the leaf turns 90 degrees toward side f
+      const turn = s => { const th = base + s * Math.PI / 2, c = Math.cos(th), sn = -Math.sin(th); return c * f * dv[0] + sn * f * dv[1]; };
+      const sgn = turn(1) > 0 ? 1 : -1;
+      door.apply = tt => { g.rotation.y = base + sgn * (Math.PI / 2) * tt; };
+      door.parts.push(g); G.doors.add(g);
     } else if (o.kind === 'pocket') {
-      const pocketLo = o.lo < o.leaf_lo - 0.1;                        // the pocket side
-      const e = pocketLo ? a : b, u1 = pocketLo ? e - 0.05 : e + 0.05, u2 = pocketLo ? e + 0.35 : e - 0.35;
-      slab(Math.min(u1, u2), Math.max(u1, u2), k - T / 2, k + T / 2, 0.04, H);
+      const pocketLo = o.lo < o.leaf_lo - 0.1, g = new THREE.Group();
+      const zd = zDir(base), zs = 1, start = P(a + 0.01, k), off = -T / 2;
+      g.position.set(start.x + zd[0] * off, 0, start.z + zd[1] * off); g.rotation.y = base;
+      const g0 = g.position.clone(), slideDir = new THREE.Vector3(du[0], 0, du[1]).multiplyScalar(pocketLo ? -1 : 1);
+      leaf(g, W, zs, data, false);
+      door.apply = tt => { g.position.copy(g0).addScaledVector(slideDir, (W - 0.33) * tt); };
+      door.parts.push(g); G.doors.add(g);
     } else {
-      const n = 4, pw = W / n;
-      for (let i = 0; i < n; i++) slab(a + i * pw + 0.01, a + (i + 1) * pw - 0.01, k - T / 2 + (i % 2 ? 0.04 : -0.04), k + T / 2 + (i % 2 ? 0.04 : -0.04), 0.04, H);
+      // bifold: two pairs, folding to each jamb toward the room side
+      const f = across(1) >= across(-1) ? 1 : -1, pw = (W - 0.02) / 4;
+      const ends = [[a + 0.01, 1], [b - 0.01, -1]];
+      const sets = [];
+      for (const [u0, dirU] of ends) {
+        const g1 = new THREE.Group(), g2 = new THREE.Group(), hp = P(u0, k + f * (T)); g1.position.set(hp.x, 0, hp.z);
+        const th0 = dirU > 0 ? base : base + Math.PI;
+        leaf(g1, pw, 1, data, false); g2.position.set(pw, 0, 0); leaf(g2, pw, 1, data, false); g1.add(g2);
+        const turn = s => { const th = th0 + s * Math.PI / 2, c = Math.cos(th), sn = -Math.sin(th); return c * f * dv[0] + sn * f * dv[1]; };
+        const sgn = turn(1) > 0 ? 1 : -1;
+        sets.push(tt => { g1.rotation.y = th0 + sgn * 1.4 * tt; g2.rotation.y = -sgn * 2.8 * tt; });
+        door.parts.push(g1); G.doors.add(g1);
+      }
+      door.apply = tt => sets.forEach(fn => fn(tt));
     }
+    door.apply(door.t); doors.push(door);
   }
 }
+const doors = [];
+function toggleDoor(d) { d.open = !d.open; }
+function animateDoors(dt) {
+  let moved = false;
+  for (const d of doors) {
+    const target = d.open ? 1 : 0; if (Math.abs(d.t - target) < 1e-3) continue;
+    d.t += Math.sign(target - d.t) * Math.min(Math.abs(target - d.t), dt * 1.6); d.apply(d.t); moved = true;
+    if (Math.abs(d.t - target) < 1e-3) { d.t = target; d.apply(d.t); needColliders = true; }
+  }
+  if (needColliders && !moved) { needColliders = false; buildColliders(); }
+}
+let needColliders = false;
 
 // ---------------------------------------------------------------- ceiling cans and pendants from E-1, and "Lights" (evening) mode
 // A phone can't run 50 lights, so the 8 cans nearest you light the room; the rest glow.
@@ -701,7 +759,9 @@ function tap(e) {
   ray.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), camera);
   const hit = ray.intersectObjects(pickables, false)[0];
   if (!hit) { $('card').hidden = true; return; }
-  showCard(hit.object.userData);
+  const ud = hit.object.userData;
+  if (ud.kind === 'door') { toggleDoor(ud.door); needColliders = true; }
+  showCard(ud);
 }
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const tagOf = s => s === 'chosen' ? '<span class="tag">chosen</span>' : '<span class="tag tbd">not picked yet</span>';
@@ -716,9 +776,9 @@ $('card').querySelector('.x').addEventListener('click', () => { $('card').hidden
 
 // ---------------------------------------------------------------- finishes panel
 $('finbtn').addEventListener('click', () => {
-  const C = CAT.materials, used = [['Floors', [...new Set(Object.values(CAT.floors).concat((CAT.floorRects || []).map(r => r.material)))]], ['Walls and ceiling', [CAT.walls, CAT.ceiling]], ['Trim and doors', [CAT.trim, CAT.doors]], ['Kitchen', [CAT.kitchenCabinets, CAT.counters]], ['Baths', [CAT.otherCabinets]]];
+  const C = CAT.materials, used = [['Floors', [...new Set(Object.values(CAT.floors).concat((CAT.floorRects || []).map(r => r.material)))]], ['Walls and ceiling', [CAT.walls, ...new Set((CAT.accentWalls || []).map(a => a.paint)), CAT.ceiling]], ['Trim and doors', [CAT.trim, CAT.doors]], ['Kitchen', [CAT.kitchenCabinets, CAT.counters]], ['Baths', [CAT.otherCabinets]]];
   let h = `<h2>Finishes</h2><p class="muted">Model from the app ${esc(appVersion)}; finishes list updated ${esc(CAT.updated)}. Send me a product link and where it goes, and I'll add it here. Colours you try below stay on this device until you tell me to keep them.</p>`;
-  const tweak = new Set([CAT.walls, CAT.ceiling, CAT.counters, CAT.trim, CAT.kitchenCabinets, CAT.otherCabinets]);
+  const tweak = new Set([CAT.walls, CAT.ceiling, CAT.counters, CAT.trim, CAT.kitchenCabinets, CAT.otherCabinets, ...(CAT.accentWalls || []).map(a => a.paint)]);
   for (const [title, keys] of used) {
     h += `<h4>${title}</h4>`;
     for (const k of keys) { const F = C[k]; if (!F) continue; const rooms = title === 'Floors' ? Object.entries(CAT.floors).filter(([, v]) => v === k).map(([r]) => r === '*' ? 'everywhere else' : r).join(', ') : '';
@@ -799,6 +859,7 @@ function frame(now) {
     if (!blocked(me.x + dx, me.z)) me.x += dx;
     if (!blocked(me.x, me.z + dz)) me.z += dz;
   }
+  animateDoors(dt);
   camera.position.set(me.x, me.eye, me.z);
   camera.rotation.set(-me.pitch, me.yaw, 0);
   sun.target.position.set(me.x, 0, me.z); sun.position.set(me.x - 60, 70, me.z + 40); sun.target.updateMatrixWorld();
@@ -806,7 +867,7 @@ function frame(now) {
   if (hq) composer.render(dt); else renderer.render(scene, camera);
 }
 requestAnimationFrame(frame);
-window.walk = { goTo, me };
+window.walk = { goTo, me, doors };
 start();
 </script>
 </body>

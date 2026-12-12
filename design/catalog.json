@@ -58,10 +58,18 @@
       "color": "#c9c2b6"
     },
     "paint": {
-      "name": "Wall paint",
-      "product": "not picked yet",
+      "name": "Wall paint: Behr Swiss Coffee 12",
+      "product": "Behr 'Country Rustic' palette (Kevin, 2026-12-12). Main wall colour assumed; tap a chip to try others.",
       "status": "tbd",
-      "color": "#efebe3"
+      "color": "#e7dcca",
+      "stains": {
+        "Swiss Coffee 12": "#e7dcca",
+        "Rustic Taupe N200-4": "#998673",
+        "Jojoba N390-3": "#999677",
+        "Weathered Moss N380-3": "#656349",
+        "Dark Truffle PPU5-19": "#684c38",
+        "Espresso Beans": "#3f2c21"
+      }
     },
     "ceiling": {
       "name": "Ceiling",
@@ -112,6 +120,34 @@
       "link": "https://www.menards.com/main/doors-windows/interior-doors/c-5788.htm",
       "status": "chosen",
       "color": "#c98e5f"
+    },
+    "accent-sage": {
+      "name": "Accent: Behr Jojoba N390-3 (sage)",
+      "product": "Walls 31, 38 and 17, the outside of the laundry and coat-closet block (Kevin, 2026-12-12: \"maybe sage green\")",
+      "status": "tbd",
+      "color": "#999677",
+      "stains": {
+        "Swiss Coffee 12": "#e7dcca",
+        "Rustic Taupe N200-4": "#998673",
+        "Jojoba N390-3": "#999677",
+        "Weathered Moss N380-3": "#656349",
+        "Dark Truffle PPU5-19": "#684c38",
+        "Espresso Beans": "#3f2c21"
+      }
+    },
+    "accent-brown": {
+      "name": "Accent: Behr Dark Truffle PPU5-19 (brown)",
+      "product": "Wall 27, the living-room TV wall (Kevin, 2026-12-12: \"more dramatic ... maybe a brown\")",
+      "status": "tbd",
+      "color": "#684c38",
+      "stains": {
+        "Swiss Coffee 12": "#e7dcca",
+        "Rustic Taupe N200-4": "#998673",
+        "Jojoba N390-3": "#999677",
+        "Weathered Moss N380-3": "#656349",
+        "Dark Truffle PPU5-19": "#684c38",
+        "Espresso Beans": "#3f2c21"
+      }
     }
   },
   "floors": {
@@ -165,5 +201,34 @@
       "product": "stainless (photo from Kevin, 2026-12-12)",
       "image": "design/img/mw-kitchenaid.jpg"
     }
-  }
+  },
+  "accentWalls": [
+    {
+      "wall": 31,
+      "side": "west",
+      "paint": "accent-sage"
+    },
+    {
+      "wall": 38,
+      "side": "north",
+      "paint": "accent-sage"
+    },
+    {
+      "wall": 17,
+      "side": "east",
+      "paint": "accent-sage"
+    },
+    {
+      "wall": 27,
+      "side": "south",
+      "paint": "accent-brown"
+    }
+  ],
+  "_accent_how": "accentWalls: wall number from S-1, side = the face that gets the colour (north/south/east/west, or both), paint = a materials key.",
+  "window": {
+    "sill": 30,
+    "height": 67,
+    "note": "16 windows 41\" x 67\" sash, sill 2'-6\" AFF (owner, Personal App model/params.js). The contractor app still draws them 60\" tall."
+  },
+  "doorOpeningIn": 80.75
 }

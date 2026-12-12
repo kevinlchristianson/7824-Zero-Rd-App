@@ -44,6 +44,9 @@ canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; }
 .chip { font: 600 12px var(--body); border: 1px solid var(--line); background: #fff; border-radius: 14px; padding: 4px 9px; cursor: pointer; display: inline-flex; gap: 5px; align-items: center; }
 .chip[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 .chip i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; border: 1px solid rgba(0,0,0,.2); }
+.wp { display: flex; gap: 6px; align-items: center; margin: 4px 0; flex-wrap: wrap; } .wp span { min-width: 92px; font-size: 13px; } .wp input[type=color] { width: 34px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: 6px; } .wp select { font: 13px var(--body); padding: 3px; border-radius: 6px; border: 1px solid var(--line); max-width: 160px; }
+.wpw { border-top: 1px solid var(--line); padding: 6px 0; } details.wpall { margin: 8px 0; } details.wpall summary { font-weight: 700; cursor: pointer; padding: 6px 0; }
+.granites .chip i { width: 22px; height: 22px; border-radius: 4px; }
 a { color: #2c6aa0; }
 #status { position: fixed; inset: 0; display: grid; place-items: center; font: 600 16px var(--body); color: var(--muted); background: #ebe7df; padding: 20px; text-align: center; }
 [hidden] { display: none !important; }
@@ -230,6 +233,55 @@ function grainTexture() {
   }
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; return tex;
 }
+// granite looks for the counters: a 24" tile of crystal grains drawn from a catalog recipe
+// (base colour, soft mottling, grain layers [colour, share of the area, min and max size in inches], optional veins)
+function graniteCanvas(spec, px = 512, inches = 24) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = px; const c = cv.getContext('2d'), k = px / inches;
+  let seed = 7; for (const ch of JSON.stringify(spec)) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
+  const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const wrap = draw => { for (const dx of [-px, 0, px]) for (const dy of [-px, 0, px]) { c.save(); c.translate(dx, dy); draw(); c.restore(); } };
+  c.fillStyle = spec.base; c.fillRect(0, 0, px, px);
+  const base = new THREE.Color(spec.base), mo = spec.mottle ?? 0.25;
+  for (let i = 0; i < 60; i++) {
+    const x = rnd() * px, y = rnd() * px, r = (1 + rnd() * 4) * k, l = (rnd() - 0.5) * mo;
+    const col = base.clone().offsetHSL(0, 0, l), g = c.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, '#' + col.getHexString() + '88'); g.addColorStop(1, '#' + col.getHexString() + '00');
+    wrap(() => { c.fillStyle = g; c.fillRect(x - r, y - r, 2 * r, 2 * r); });
+  }
+  if (spec.veins) {
+    const [vc, n] = spec.veins;
+    for (let i = 0; i < n; i++) {
+      let x = rnd() * px, y = rnd() * px, a = rnd() * Math.PI; const pts = [[x, y]];
+      for (let j = 0; j < 40; j++) { a += (rnd() - 0.5) * 0.6; x += Math.cos(a) * k * 0.6; y += Math.sin(a) * k * 0.6; pts.push([x, y]); }
+      wrap(() => { c.strokeStyle = vc + '55'; c.lineWidth = (0.1 + rnd() * 0.25) * k; c.beginPath(); pts.forEach(([u, v], j) => j ? c.lineTo(u, v) : c.moveTo(u, v)); c.stroke(); });
+    }
+  }
+  for (const [col, share, lo, hi] of spec.grains || []) {
+    const avg = (lo + hi) / 2, n = Math.min(9000, Math.round(share * inches * inches / (avg * avg * 0.6)));
+    const cc = new THREE.Color(col);
+    for (let i = 0; i < n; i++) {
+      const x = rnd() * px, y = rnd() * px, r = (lo + (hi - lo) * rnd() ** 2) * k / 2, sides = 4 + Math.floor(rnd() * 4), a0 = rnd() * 6.3;
+      const pts = []; for (let j = 0; j < sides; j++) { const a = a0 + j / sides * 6.283 + (rnd() - 0.5) * 0.8, rr = r * (0.55 + rnd() * 0.6); pts.push([x + Math.cos(a) * rr, y + Math.sin(a) * rr]); }
+      const shade = '#' + cc.clone().offsetHSL(0, 0, (rnd() - 0.5) * 0.08).getHexString();
+      const draw = () => { c.fillStyle = shade; c.beginPath(); pts.forEach(([u, v], j) => j ? c.lineTo(u, v) : c.moveTo(u, v)); c.fill(); };
+      if (x < r || y < r || x > px - r || y > px - r) wrap(draw); else draw();
+    }
+  }
+  return cv;
+}
+const STONE = { name: localStorage.getItem('zr-walk-stone') || '', map: { value: null }, on: { value: 0 }, ready: false };
+function setStone(name) {
+  const S = (CAT.materials[CAT.counters] || {}).granites || {};
+  STONE.name = S[name] ? name : ''; localStorage.setItem('zr-walk-stone', STONE.name);
+  STONE.on.value = STONE.name ? 1 : 0;
+  if (!STONE.name || !STONE.ready) return;
+  const tex = new THREE.CanvasTexture(graniteCanvas(S[STONE.name], 1024)); tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  STONE.map.value?.dispose(); STONE.map.value = tex;
+}
+const thumbs = {};
+const graniteThumb = (name, spec) => thumbs[name] || (thumbs[name] = graniteCanvas(spec, 96, 6).toDataURL('image/jpeg', 0.8));
+
 // finishes you can try on the phone before deciding: kept on this device only until they go into the catalog
 const TRY = JSON.parse(localStorage.getItem('zr-walk-try') || '{}');
 const LIVE = {};                                                // catalog key -> materials to recolour
@@ -259,6 +311,7 @@ function finishMaterial(F, extra = {}) {
   return m;
 }
 function swatch(F) {
+  if (F.granites && STONE.name && F.granites[STONE.name]) return `background-image:url(${graniteThumb(STONE.name, F.granites[STONE.name])});background-size:cover`;
   if (F.image) return `background-image:url(${F.image})`;
   const t = F.pattern === 'plank' ? plankTexture(F) : F.pattern === 'carpet' ? carpetTexture(F) : F.pattern === 'tile' ? tileTexture(F) : null;
   return t ? `background-image:url(${t.cv.toDataURL('image/jpeg', 0.7)})` : `background:${F.color}`;
@@ -341,24 +394,28 @@ function woodCabinets(W, kc) {
   const [tw, th] = (W.imageSize || [6, 30]).map(v => v / 12);
   const mat = G.furn.children[0]?.material.clone(); if (!mat) return;
   mat.onBeforeCompile = sh => {
-    sh.uniforms.woodMap = { value: tex };
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float wood; attribute vec2 woodUv; varying float vWood; varying vec2 vWoodUv;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWood = wood; vWoodUv = woodUv;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D woodMap; varying float vWood; const float WOOD_GAIN = ' + (W.gain || 2.5).toFixed(2) + '; varying vec2 vWoodUv;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, min(texture2D(woodMap, vWoodUv).rgb * WOOD_GAIN, vec3(1.0)), step(0.5, vWood));');
+    sh.uniforms.woodMap = { value: tex }; sh.uniforms.stoneMap = STONE.map; sh.uniforms.stoneOn = STONE.on;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float wood; attribute vec2 woodUv; varying float vWood; varying vec2 vWoodUv; attribute float stone; attribute vec2 stoneUv; varying float vStone; varying vec2 vStoneUv;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWood = wood; vWoodUv = woodUv; vStone = stone; vStoneUv = stoneUv;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D woodMap; uniform sampler2D stoneMap; uniform float stoneOn; varying float vWood; varying float vStone; varying vec2 vStoneUv; const float WOOD_GAIN = ' + (W.gain || 2.5).toFixed(2) + '; varying vec2 vWoodUv;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, min(texture2D(woodMap, vWoodUv).rgb * WOOD_GAIN, vec3(1.0)), step(0.5, vWood));\ndiffuseColor.rgb = mix(diffuseColor.rgb, texture2D(stoneMap, vStoneUv).rgb, step(0.5, vStone) * stoneOn);');
   };
   const near = (a, r, g, b) => Math.abs(a.r - r) + Math.abs(a.g - g) + Math.abs(a.b - b) < 0.004;
+  const ct = new THREE.Color(liveColor(CAT.counters, CAT.materials[CAT.counters]));
+  STONE.ready = true; STONE.map.value = new THREE.CanvasTexture(graniteCanvas({ base: '#888888' }, 4, 24)); setStone(STONE.name);
   for (const m of G.furn.children) {
     if (!/kitchen|island|cabinet|oven|fridge|pantry/i.test(m.userData.text || '')) continue;
     const g = m.geometry, P = g.attributes.position, N = g.attributes.normal, C = g.attributes.color, n = P.count;
-    const wood = new Float32Array(n), uv = new Float32Array(n * 2);
+    const wood = new Float32Array(n), uv = new Float32Array(n * 2), stone = new Float32Array(n), suv = new Float32Array(n * 2);
     for (let i = 0; i < n; i++) {
       wood[i] = near(kc, C.getX(i), C.getY(i), C.getZ(i)) ? 1 : 0;
+      stone[i] = near(ct, C.getX(i), C.getY(i), C.getZ(i)) ? 1 : 0;
       const ax = Math.abs(N.getX(i)), ay = Math.abs(N.getY(i)), az = Math.abs(N.getZ(i)), x = P.getX(i), y = P.getY(i), z = P.getZ(i);
       const [u, v] = ay > ax && ay > az ? [x, z] : ax > az ? [z, y] : [x, y];
-      uv[i * 2] = u / tw; uv[i * 2 + 1] = v / th;
+      uv[i * 2] = u / tw; uv[i * 2 + 1] = v / th; suv[i * 2] = u / 2; suv[i * 2 + 1] = v / 2;   // stone tile is 2 ft
     }
     g.setAttribute('wood', new THREE.BufferAttribute(wood, 1)); g.setAttribute('woodUv', new THREE.BufferAttribute(uv, 2));
+    g.setAttribute('stone', new THREE.BufferAttribute(stone, 1)); g.setAttribute('stoneUv', new THREE.BufferAttribute(suv, 2));
     m.material = mat;
   }
 }
@@ -382,17 +439,50 @@ function buildAppliances() {
 }
 
 // accent walls: one face of a wall's boxes in another colour. Box faces are +x, -x, +y, -y, +z, -z; model x is plan east
+// wall paint, face by face: catalog accents, then any colour tried on this device (Finishes > Paint by wall, or tap a wall)
+const WP = JSON.parse(localStorage.getItem('zr-walk-wallpaint') || '{}');   // "31:west" -> "#rrggbb"
+const FACE = { east: 0, west: 1, south: 4, north: 5 };
+const wallNo = m => +((m.userData.text || '').match(/^Wall (\d+):/) || [])[1] || 0;
+const sidesOf = m => { const p = m.geometry.parameters; return p.depth < p.width ? ['north', 'south'] : ['west', 'east']; };
+let PAINT = null;
+const wpMats = {};
+function wpMat(hex) { return wpMats[hex] || (wpMats[hex] = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.92, envMapIntensity: 0.4 })); }
+function accentOf(n, side) { return (CAT.accentWalls || []).find(a => +a.wall === n && (a.side === side || a.side === 'both')); }
+function faceColor(n, side) {
+  if (WP[n + ':' + side]) return WP[n + ':' + side];
+  const a = accentOf(n, side), k = a ? a.paint : CAT.walls;
+  return liveColor(k, CAT.materials[k]);
+}
 function paintAccents(mf, paint) {
-  const FACE = { east: [0], west: [1], south: [4], north: [5], both: [0, 1, 4, 5] };
-  for (const a of CAT.accentWalls || []) {
-    const F = mf(a.paint), m = new THREE.MeshStandardMaterial({ color: liveColor(a.paint, F), roughness: 0.92, envMapIntensity: 0.4 });
-    (LIVE[a.paint] = LIVE[a.paint] || []).push(m);
-    for (const w of G.walls.children) {
-      if (!new RegExp('^Wall ' + a.wall + ':').test(w.userData.text || '') || !w.geometry.parameters || w.geometry.parameters.width === undefined) continue;
-      const mats = Array(6).fill(paint); for (const i of FACE[a.side] || []) mats[i] = m;
-      w.material = mats;
-    }
+  PAINT = PAINT || { main: paint, acc: {} };
+  for (const a of CAT.accentWalls || []) if (!PAINT.acc[a.paint]) {
+    const m = new THREE.MeshStandardMaterial({ color: liveColor(a.paint, mf(a.paint)), roughness: 0.92, envMapIntensity: 0.4 });
+    (LIVE[a.paint] = LIVE[a.paint] || []).push(m); PAINT.acc[a.paint] = m;
   }
+  for (const w of G.walls.children) {
+    const n = wallNo(w); if (!n || !w.geometry.parameters || w.geometry.parameters.width === undefined) continue;
+    const mats = Array(6).fill(PAINT.main);
+    for (const side of sidesOf(w)) {
+      const a = accentOf(n, side), i = FACE[side];
+      mats[i] = WP[n + ':' + side] ? wpMat(WP[n + ':' + side]) : a ? PAINT.acc[a.paint] : PAINT.main;
+    }
+    w.material = mats;
+  }
+}
+function setWallPaint(key, hex) {
+  if (hex) WP[key] = hex; else delete WP[key];
+  localStorage.setItem('zr-walk-wallpaint', JSON.stringify(WP));
+  paintAccents(k => CAT.materials[k], PAINT.main);
+}
+const wallList = () => [...new Set(G.walls.children.map(wallNo).filter(Boolean))].sort((a, b) => a - b)
+  .map(n => [n, sidesOf(G.walls.children.find(m => wallNo(m) === n && m.geometry.parameters?.width !== undefined) || G.walls.children[0])]);
+// one row per side: colour box + the paint palette + back to the default
+function wallPaintRow(n, side, label) {
+  const key = n + ':' + side, cur = faceColor(n, side), P = CAT.materials[CAT.walls].stains || {};
+  let h = `<div class="wp"><span>${esc(label)}</span><input type="color" data-wall="${key}" value="${esc(cur)}" aria-label="Wall ${n} ${side} side colour"><select data-wall="${key}" aria-label="Wall ${n} ${side} side paint"><option value="">${WP[key] ? 'Custom' : accentOf(n, side) ? 'Accent (catalog)' : 'Main wall colour'}</option>`;
+  for (const [nm, c] of Object.entries(P)) h += `<option value="${esc(c)}"${WP[key] && WP[key].toLowerCase() === c.toLowerCase() ? ' selected' : ''}>${esc(nm)}</option>`;
+  h += `</select>${WP[key] ? `<button class="chip" data-wallreset="${key}">Reset</button>` : ''}</div>`;
+  return h;
 }
 
 // plan rectangle -> a flat quad at height y with world-space UVs so textures keep their real size
@@ -765,14 +855,23 @@ function tap(e) {
   if (!hit) { $('card').hidden = true; return; }
   const ud = hit.object.userData;
   if (ud.kind === 'door') { toggleDoor(ud.door); needColliders = true; }
+  if (ud.kind === 'wall' && hit.face && wallNo(hit.object) && hit.object.geometry.parameters?.width !== undefined) {
+    const side = Object.keys(FACE).find(k => FACE[k] === hit.face.materialIndex);
+    showCard({ ...ud, wallN: wallNo(hit.object), side, sides: sidesOf(hit.object) }); return;
+  }
   showCard(ud);
 }
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const tagOf = s => s === 'chosen' ? '<span class="tag">chosen</span>' : '<span class="tag tbd">not picked yet</span>';
+let lastCard = null;
 function showCard(d) {
-  let h;
+  let h; lastCard = d;
   if (d.kind === 'finish') { const F = d.finish; h = `<h3>${esc(F.name)} ${tagOf(F.status)}</h3><p class="muted">${esc(d.text.split(' — ')[1] || '')}</p><p>${esc(F.product || '')}</p>${F.link ? `<p><a href="${esc(F.link)}" target="_blank" rel="noopener">Product page</a></p>` : ''}`; }
   else if (d.kind === 'item') { const I = d.item; h = `<h3>${esc(I.name)} ${tagOf(I.status || 'chosen')}</h3><p>${esc(I.product || '')}${I.price ? ' · $' + esc(I.price) : ''}</p>${I.link ? `<p><a href="${esc(I.link)}" target="_blank" rel="noopener">Product page</a></p>` : ''}`; }
+  else if (d.wallN) {
+    const ordered = d.sides.includes(d.side) ? [d.side, ...d.sides.filter(x => x !== d.side)] : d.sides;
+    h = `<p>${esc(d.text)}</p>` + ordered.map(sd => wallPaintRow(d.wallN, sd, sd === d.side ? `This side (${sd})` : `Other side (${sd})`)).join('');
+  }
   else h = `<p>${esc(d.text || 'Part of the model')}</p>`;
   $('cardbody').innerHTML = h; $('card').hidden = false;
 }
@@ -784,6 +883,11 @@ $('finbtn').addEventListener('click', () => {
   let h = `<h2>Finishes</h2><p class="muted">Model from the app ${esc(appVersion)}; finishes list updated ${esc(CAT.updated)}. Send me a product link and where it goes, and I'll add it here. Colours you try below stay on this device until you tell me to keep them.</p>`;
   const tweak = new Set([CAT.walls, CAT.ceiling, CAT.counters, CAT.trim, CAT.kitchenCabinets, CAT.otherCabinets, ...(CAT.accentWalls || []).map(a => a.paint)]);
   for (const [title, keys] of used) {
+    if (title === 'Trim and doors') {
+      h += `<details class="wpall"${openWP ? ' open' : ''}><summary>Paint by wall (${wallList().length} walls)</summary><p class="muted">Each side of each wall. Tapping a wall in the model opens the same choice.</p>`;
+      for (const [n, sides] of wallList()) h += `<div class="wpw"><b>Wall ${n}</b>${sides.map(sd => wallPaintRow(n, sd, sd + ' side')).join('')}</div>`;
+      h += `</details>`;
+    }
     h += `<h4>${title}</h4>`;
     for (const k of keys) { const F = C[k]; if (!F) continue; const rooms = title === 'Floors' ? Object.entries(CAT.floors).filter(([, v]) => v === k).map(([r]) => r === '*' ? 'everywhere else' : r).join(', ') : '';
       h += `<div class="fin"><div class="sw" style="${swatch(F)}"></div><div><b>${esc(F.name)}</b>${tagOf(F.status)}<br><span class="muted">${esc(F.product || '')}</span>${rooms ? `<br>${esc(rooms)}` : ''}${F.link ? `<br><a href="${esc(F.link)}" target="_blank" rel="noopener">Product page</a>` : ''}${tweakHtml(k, F, tweak)}</div></div>`; }
@@ -802,12 +906,29 @@ function tweakHtml(k, F, tweak) {
   let h = `<div class="try">Try: <input type="color" data-key="${esc(k)}" value="${esc(cur)}" aria-label="Try a colour for ${esc(F.name)}">`;
   for (const [n, c] of Object.entries(F.stains || {})) h += ` <button class="chip" data-key="${esc(k)}" data-color="${esc(c)}" aria-pressed="${cur.toLowerCase() === c.toLowerCase()}"><i style="background:${esc(c)}"></i>${esc(n)}</button>`;
   if (TRY[k]) h += ` <button class="chip" data-key="${esc(k)}" data-color="">Reset</button>`;
+  if (F.granites) {
+    h += `</div><div class="try granites">Granite looks: <button class="chip" data-stone="" aria-pressed="${!STONE.name}">Solid colour</button>`;
+    for (const [n, g] of Object.entries(F.granites)) h += ` <button class="chip" data-stone="${esc(n)}" aria-pressed="${STONE.name === n}"><i style="background-image:url(${graniteThumb(n, g)});background-size:cover"></i>${esc(n)}</button>`;
+  }
   return h + '</div>';
 }
 // trim and doors share one stain
 const applyTry = (k, c) => { setTry(k, c); if (k === CAT.trim && CAT.doors) setTry(CAT.doors, c); };
-$('panelbody').addEventListener('input', e => { const i = e.target.closest('input[type=color]'); if (i) applyTry(i.dataset.key, i.value); });
-$('panelbody').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; applyTry(b.dataset.key, b.dataset.color || null); $('finbtn').click(); });
+let openWP = false;
+function wallInput(e, rerender) {
+  const t = e.target;
+  if (t.dataset.wall && t.matches('input[type=color]')) { setWallPaint(t.dataset.wall, t.value); return true; }
+  if (t.dataset.wall && t.tagName === 'SELECT') { if (t.value) setWallPaint(t.dataset.wall, t.value); else setWallPaint(t.dataset.wall, null); rerender(); return true; }
+  const r = t.closest('[data-wallreset]'); if (r) { setWallPaint(r.dataset.wallreset, null); rerender(); return true; }
+  return false;
+}
+const rerenderPanel = () => { openWP = !!$('panelbody').querySelector('details.wpall')?.open; const y = $('panelbody').scrollTop; $('finbtn').click(); $('panelbody').scrollTop = y; };
+$('panelbody').addEventListener('change', e => { if (e.target.tagName === 'SELECT') wallInput(e, rerenderPanel); });
+$('panelbody').addEventListener('input', e => { if (e.target.dataset.wall) { if (e.target.tagName !== 'SELECT') wallInput(e, rerenderPanel); return; } const i = e.target.closest('input[type=color]'); if (i) applyTry(i.dataset.key, i.value); });
+$('cardbody').addEventListener('change', e => { if (e.target.tagName === 'SELECT') wallInput(e, () => showCard(lastCard)); });
+$('cardbody').addEventListener('input', e => { if (e.target.dataset.wall && e.target.tagName !== 'SELECT') wallInput(e, () => {}); });
+$('cardbody').addEventListener('click', e => { if (e.target.closest('[data-wallreset]')) wallInput(e, () => showCard(lastCard)); });
+$('panelbody').addEventListener('click', e => { if (e.target.closest('[data-wallreset]')) { wallInput(e, rerenderPanel); return; } const b = e.target.closest('.chip'); if (!b) return; if (b.dataset.stone !== undefined) { setStone(b.dataset.stone); $('finbtn').click(); return; } applyTry(b.dataset.key, b.dataset.color || null); $('finbtn').click(); });
 
 // ---------------------------------------------------------------- the plan map: where you are, tap to jump
 const map = $('map'), mctx = map.getContext('2d');
@@ -871,7 +992,7 @@ function frame(now) {
   if (hq) composer.render(dt); else renderer.render(scene, camera);
 }
 requestAnimationFrame(frame);
-window.walk = { goTo, me, doors, camera, pickables, ray, THREE };
+window.walk = { goTo, me, doors, camera, pickables, ray, THREE, setStone };
 start();
 </script>
 </body>

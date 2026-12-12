@@ -439,51 +439,145 @@ function buildAppliances() {
 }
 
 // accent walls: one face of a wall's boxes in another colour. Box faces are +x, -x, +y, -y, +z, -z; model x is plan east
-// wall paint, face by face: catalog accents, then any colour tried on this device (Finishes > Paint by wall, or tap a wall)
-const WP = JSON.parse(localStorage.getItem('zr-walk-wallpaint') || '{}');   // "31:west" -> "#rrggbb"
-const FACE = { east: 0, west: 1, south: 4, north: 5 };
+// wall paint, room by room. Every wall face (numbered walls both sides, exterior walls inside) is split where it
+// changes room and covered with its own paint panel; a panel's key is wall:side@room. The colour comes from what was
+// tried on this device (Finishes > Paint by room, or tap a wall), else the catalog accent, else the main wall colour.
+const WP = JSON.parse(localStorage.getItem('zr-walk-wallpaint') || '{}');   // key -> "#rrggbb"; also "room:<name>"
 const wallNo = m => +((m.userData.text || '').match(/^Wall (\d+):/) || [])[1] || 0;
-const sidesOf = m => { const p = m.geometry.parameters; return p.depth < p.width ? ['north', 'south'] : ['west', 'east']; };
 let PAINT = null;
+const PANELS = [];                                                         // { mesh, key, wall, side, room, label }
 const wpMats = {};
 function wpMat(hex) { return wpMats[hex] || (wpMats[hex] = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.92, envMapIntensity: 0.4 })); }
-function accentOf(n, side) { return (CAT.accentWalls || []).find(a => +a.wall === n && (a.side === side || a.side === 'both')); }
-function faceColor(n, side) {
-  if (WP[n + ':' + side]) return WP[n + ':' + side];
-  const a = accentOf(n, side), k = a ? a.paint : CAT.walls;
+function accentOf(n, side) { return (CAT.accentWalls || []).find(a => String(a.wall) === String(n) && (a.side === side || a.side === 'both')); }
+const panelOf = key => PANELS.find(p => p.key === key);
+function faceColor(p) {
+  if (WP[p.key]) return WP[p.key];
+  if (WP['room:' + p.room]) return WP['room:' + p.room];
+  const a = accentOf(p.wall, p.side), k = a ? a.paint : CAT.walls;
   return liveColor(k, CAT.materials[k]);
 }
-function paintAccents(mf, paint) {
-  PAINT = PAINT || { main: paint, acc: {} };
-  for (const a of CAT.accentWalls || []) if (!PAINT.acc[a.paint]) {
-    const m = new THREE.MeshStandardMaterial({ color: liveColor(a.paint, mf(a.paint)), roughness: 0.92, envMapIntensity: 0.4 });
-    (LIVE[a.paint] = LIVE[a.paint] || []).push(m); PAINT.acc[a.paint] = m;
-  }
-  for (const w of G.walls.children) {
-    const n = wallNo(w); if (!n || !w.geometry.parameters || w.geometry.parameters.width === undefined) continue;
-    const mats = Array(6).fill(PAINT.main);
-    for (const side of sidesOf(w)) {
-      const a = accentOf(n, side), i = FACE[side];
-      mats[i] = WP[n + ':' + side] ? wpMat(WP[n + ':' + side]) : a ? PAINT.acc[a.paint] : PAINT.main;
+// rooms: the plan rasterised at 3", walls solid (doors count as shut, cased openings open), flood-filled; each
+// region then splits by its nearest room label, so the open plan reads Kitchen, Dining, Living, Den, Entry
+const ROOM_RE = /bed|closet|jack|suite|pantry|hall|den\b|kitchen|wic|bath|office|laundry|coats|powder|living|dining|entry|mech|passage|landing/i;
+let ROOMS = null;
+function buildRooms() {
+  const { X0, Y0, BX, BY, F } = api, S = 0.25, NX = Math.ceil((BX - X0) / S), NY = Math.ceil((BY - Y0) / S);
+  const grid = new Int32Array(NX * NY).fill(0);                            // 0 free, -1 solid, >0 region
+  const cell = (px, py) => { const i = Math.floor((px - X0) / S), j = Math.floor((py - Y0) / S); return i < 0 || j < 0 || i >= NX || j >= NY ? -1 : i * NY + j; };
+  const solid = (x1, x2, y1, y2) => { for (let i = Math.max(0, Math.floor((x1 - X0) / S)); i < Math.min(NX, Math.ceil((x2 - X0) / S)); i++) for (let j = Math.max(0, Math.floor((y1 - Y0) / S)); j < Math.min(NY, Math.ceil((y2 - Y0) / S)); j++) grid[i * NY + j] = -1; };
+  solid(X0, X0 + F, Y0, BY); solid(BX - F, BX, Y0, BY); solid(X0, BX, Y0, Y0 + F); solid(X0, BX, BY - F, BY);
+  for (const w of SET.framing.walls) {
+    const k = w.alongX ? w.y1 : w.x1;
+    for (const sg of w.segs) {
+      const t = Math.max(sg.t, 0.3), cuts = w.openings.filter(o => o.kind === 'opening').map(o => [o.lo, o.hi]).sort((p, q) => p[0] - q[0]);
+      let cur = sg.lo;
+      for (const [lo, hi] of [...cuts, [sg.hi, sg.hi]]) {
+        const e = Math.min(Math.max(lo, sg.lo), sg.hi);
+        if (e > cur) w.alongX ? solid(cur, e, k - t / 2, k + t / 2) : solid(k - t / 2, k + t / 2, cur, e);
+        cur = Math.max(cur, Math.min(hi, sg.hi));
+      }
     }
-    w.material = mats;
+  }
+  for (const r of [SET.shell.core.stair, SET.shell.core.elevator]) solid(r[0], r[1], r[2], r[3]);
+  let n = 0; const labels = [];
+  for (const [px, py, t, sz] of SET.plan.labels) {
+    if (!ROOM_RE.test(t) || t.length > 22 || sz < 7.5 || /^\d+$|×/.test(t)) continue;
+    const c = cell(px, py); if (c < 0) continue;
+    if (grid[c] === 0) {                                                   // flood a new region from this label
+      n++; const st = [c]; grid[c] = n;
+      while (st.length) { const q = st.pop(), i = Math.floor(q / NY), j = q % NY; for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= NX || jj >= NY) continue; const r = ii * NY + jj; if (grid[r] === 0) { grid[r] = n; st.push(r); } } }
+    }
+    if (grid[c] > 0) labels.push({ px, py, region: grid[c], name: t.replace(/\s*\d+′.*$/, '').replace(/^open \/ entry$/, 'Entry').replace(/^closet (\d)$/, 'Closet $1').replace(/^Coats$/, 'Coat closet').replace(/^Elev\. hall$/, 'Elevator hall').replace(/^landing$/, 'Landing').replace(/^./, ch => ch.toUpperCase()) });
+  }
+  // two hallways: name them by where they are
+  const halls = labels.filter(l => l.name === 'Hallway'); if (halls.length > 1) for (const h of halls) h.name = 'Hallway ' + (h.px > (X0 + BX) / 2 ? '(south)' : '(north)');
+  ROOMS = { at(px, py) {
+    const c = cell(px, py); if (c < 0 || grid[c] <= 0) return null;
+    let best = null, bd = 1e9; for (const l of labels) if (l.region === grid[c]) { const d = (l.px - px) ** 2 + (l.py - py) ** 2; if (d < bd) { bd = d; best = l.name; } }
+    return best || 'Unlabeled closet';
+  } };
+}
+function buildPaintPanels(paint) {
+  buildRooms();
+  const grp = new THREE.Group(); scene.add(grp);
+  const cx = (api.Y0 + api.BY) / 2, cz = (api.X0 + api.BX) / 2, bb = new THREE.Box3();
+  const faces = [];
+  for (const m of G.walls.children) { const n = wallNo(m); if (n && m.geometry.parameters?.width !== undefined) { bb.setFromObject(m); const thinX = bb.max.x - bb.min.x < bb.max.z - bb.min.z; faces.push([m, bb.clone(), n, thinX ? [['east', 1], ['west', -1]] : [['south', 1], ['north', -1]], thinX]); } }
+  for (const m of G.shell.children) {
+    if (m.material !== paint || !m.geometry.parameters) continue; bb.setFromObject(m);
+    const thinX = bb.max.x - bb.min.x < bb.max.z - bb.min.z, mid = thinX ? (bb.min.x + bb.max.x) / 2 : (bb.min.z + bb.max.z) / 2;
+    const ext = thinX ? (mid < 0 ? 'west' : 'east') : (mid < 0 ? 'north' : 'south');
+    const inward = { west: ['east', 1], east: ['west', -1], north: ['south', 1], south: ['north', -1] }[ext];
+    faces.push([m, bb.clone(), 'ext-' + ext, [inward], thinX]);
+  }
+  for (const [m, B, wall, sides, thinX] of faces) {
+    const y0 = B.min.y, y1 = B.max.y; if (y1 - y0 < 0.05) continue;
+    for (const [side, dir] of sides) {
+      const plane = thinX ? (dir > 0 ? B.max.x : B.min.x) : (dir > 0 ? B.max.z : B.min.z);
+      const a0 = thinX ? B.min.z : B.min.x, a1 = thinX ? B.max.z : B.max.x, step = 0.25, runs = [];
+      for (let u = a0; u < a1 - 1e-6; u += step) {
+        const v = Math.min(u + step, a1), um = (u + v) / 2, off = plane + dir * 0.35;
+        const [x, z] = thinX ? [off, um] : [um, off], room = ROOMS.at(z + cz, x + cx);
+        const last = runs[runs.length - 1];
+        if (room && last && last.room === room && Math.abs(last.b - u) < 1e-6) last.b = v; else if (room) runs.push({ room, a: u, b: v });
+      }
+      for (const r of runs) {
+        const len = r.b - r.a; if (len < 0.1) continue;
+        const key = `${wall}:${side}@${r.room}`;
+        const g = new THREE.PlaneGeometry(len, y1 - y0), mesh = new THREE.Mesh(g, paint);
+        const p = plane + dir * 0.004, c = (r.a + r.b) / 2;
+        if (thinX) { mesh.position.set(p, (y0 + y1) / 2, c); mesh.rotation.y = dir > 0 ? Math.PI / 2 : -Math.PI / 2; }
+        else { mesh.position.set(c, (y0 + y1) / 2, p); mesh.rotation.y = dir > 0 ? 0 : Math.PI; }
+        mesh.receiveShadow = true;
+        const label = typeof wall === 'number' ? `Wall ${wall}, ${side} face` : `Exterior ${wall.slice(4)} wall`;
+        const P = { mesh, key, wall, side, room: r.room, label };
+        mesh.userData = { kind: 'paint', panel: P, text: m.userData.text };
+        PANELS.push(P); pickables.push(mesh); grp.add(mesh);
+      }
+    }
+  }
+}
+function migrateWallPaint() {
+  // colours tried before rooms existed were keyed wall:side; carry them onto that side's panels in every room
+  for (const k of Object.keys(WP)) { const m = k.match(/^(\d+):(north|south|east|west)$/); if (!m) continue; for (const p of PANELS) if (p.wall === +m[1] && p.side === m[2] && !WP[p.key]) WP[p.key] = WP[k]; delete WP[k]; }
+  localStorage.setItem('zr-walk-wallpaint', JSON.stringify(WP));
+}
+function paintAccents(mf, paint) {
+  if (!PAINT) {
+    PAINT = { main: paint, acc: {} };
+    for (const a of CAT.accentWalls || []) if (!PAINT.acc[a.paint]) {
+      const m = new THREE.MeshStandardMaterial({ color: liveColor(a.paint, mf(a.paint)), roughness: 0.92, envMapIntensity: 0.4 });
+      (LIVE[a.paint] = LIVE[a.paint] || []).push(m); PAINT.acc[a.paint] = m;
+    }
+    buildPaintPanels(paint); migrateWallPaint();
+  }
+  for (const p of PANELS) {
+    const own = WP[p.key] || WP['room:' + p.room], a = accentOf(p.wall, p.side);
+    p.mesh.material = own ? wpMat(own) : a ? PAINT.acc[a.paint] : PAINT.main;
   }
 }
 function setWallPaint(key, hex) {
   if (hex) WP[key] = hex; else delete WP[key];
+  if (key.startsWith('room:') && hex) { const room = key.slice(5); for (const p of PANELS) if (p.room === room) delete WP[p.key]; }   // the whole room wins
   localStorage.setItem('zr-walk-wallpaint', JSON.stringify(WP));
   paintAccents(k => CAT.materials[k], PAINT.main);
 }
-const wallList = () => [...new Set(G.walls.children.map(wallNo).filter(Boolean))].sort((a, b) => a - b)
-  .map(n => [n, sidesOf(G.walls.children.find(m => wallNo(m) === n && m.geometry.parameters?.width !== undefined) || G.walls.children[0])]);
-// one row per side: colour box + the paint palette + back to the default
-function wallPaintRow(n, side, label) {
-  const key = n + ':' + side, cur = faceColor(n, side), P = CAT.materials[CAT.walls].stains || {};
-  let h = `<div class="wp"><span>${esc(label)}</span><input type="color" data-wall="${key}" value="${esc(cur)}" aria-label="Wall ${n} ${side} side colour"><select data-wall="${key}" aria-label="Wall ${n} ${side} side paint"><option value="">${WP[key] ? 'Custom' : accentOf(n, side) ? 'Accent (catalog)' : 'Main wall colour'}</option>`;
-  for (const [nm, c] of Object.entries(P)) h += `<option value="${esc(c)}"${WP[key] && WP[key].toLowerCase() === c.toLowerCase() ? ' selected' : ''}>${esc(nm)}</option>`;
-  h += `</select>${WP[key] ? `<button class="chip" data-wallreset="${key}">Reset</button>` : ''}</div>`;
-  return h;
+// rooms in plan order, each with its walls: [room, [{ key, label, ... }]]
+function roomList() {
+  const by = new Map();
+  for (const p of PANELS) { if (!by.has(p.room)) by.set(p.room, new Map()); if (!by.get(p.room).has(p.key)) by.get(p.room).set(p.key, p); }
+  const num = p => typeof p.wall === 'number' ? p.wall : 1000;
+  return [...by.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([r, m]) => [r, [...m.values()].sort((a, b) => num(a) - num(b) || a.label.localeCompare(b.label))]);
 }
+// one row: colour box + the paint palette + back to the default
+function wallPaintRow(key, label, cur, state) {
+  const P = CAT.materials[CAT.walls].stains || {}, own = WP[key];
+  let h = `<div class="wp"><span>${esc(label)}</span><input type="color" data-wall="${esc(key)}" value="${esc(cur)}" aria-label="${esc(label)} colour"><select data-wall="${esc(key)}" aria-label="${esc(label)} paint"><option value="">${own ? 'Custom' : esc(state)}</option>`;
+  for (const [nm, c] of Object.entries(P)) h += `<option value="${esc(c)}"${own && own.toLowerCase() === c.toLowerCase() ? ' selected' : ''}>${esc(nm)}</option>`;
+  return h + `</select>${own ? `<button class="chip" data-wallreset="${esc(key)}">Reset</button>` : ''}</div>`;
+}
+const panelRow = (p, label) => wallPaintRow(p.key, label || p.label, faceColor(p), WP['room:' + p.room] ? 'Room colour' : accentOf(p.wall, p.side) ? 'Accent (catalog)' : 'Main wall colour');
+const roomRow = room => wallPaintRow('room:' + room, 'All walls', WP['room:' + room] || liveColor(CAT.walls, CAT.materials[CAT.walls]), 'Main wall colour');
 
 // plan rectangle -> a flat quad at height y with world-space UVs so textures keep their real size
 function quad(x1, x2, y1, y2, y, material, tile, run, down) {
@@ -855,10 +949,6 @@ function tap(e) {
   if (!hit) { $('card').hidden = true; return; }
   const ud = hit.object.userData;
   if (ud.kind === 'door') { toggleDoor(ud.door); needColliders = true; }
-  if (ud.kind === 'wall' && hit.face && wallNo(hit.object) && hit.object.geometry.parameters?.width !== undefined) {
-    const side = Object.keys(FACE).find(k => FACE[k] === hit.face.materialIndex);
-    showCard({ ...ud, wallN: wallNo(hit.object), side, sides: sidesOf(hit.object) }); return;
-  }
   showCard(ud);
 }
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -868,9 +958,9 @@ function showCard(d) {
   let h; lastCard = d;
   if (d.kind === 'finish') { const F = d.finish; h = `<h3>${esc(F.name)} ${tagOf(F.status)}</h3><p class="muted">${esc(d.text.split(' — ')[1] || '')}</p><p>${esc(F.product || '')}</p>${F.link ? `<p><a href="${esc(F.link)}" target="_blank" rel="noopener">Product page</a></p>` : ''}`; }
   else if (d.kind === 'item') { const I = d.item; h = `<h3>${esc(I.name)} ${tagOf(I.status || 'chosen')}</h3><p>${esc(I.product || '')}${I.price ? ' · $' + esc(I.price) : ''}</p>${I.link ? `<p><a href="${esc(I.link)}" target="_blank" rel="noopener">Product page</a></p>` : ''}`; }
-  else if (d.wallN) {
-    const ordered = d.sides.includes(d.side) ? [d.side, ...d.sides.filter(x => x !== d.side)] : d.sides;
-    h = `<p>${esc(d.text)}</p>` + ordered.map(sd => wallPaintRow(d.wallN, sd, sd === d.side ? `This side (${sd})` : `Other side (${sd})`)).join('');
+  else if (d.kind === 'paint') {
+    const p = d.panel;
+    h = `<h3>${esc(p.room)}: ${esc(p.label)}</h3>` + panelRow(p, 'This wall') + roomRow(p.room).replace('All walls', `All of ${esc(p.room)}`) + `<p class="muted">${esc(d.text || '')}</p>`;
   }
   else h = `<p>${esc(d.text || 'Part of the model')}</p>`;
   $('cardbody').innerHTML = h; $('card').hidden = false;
@@ -884,9 +974,12 @@ $('finbtn').addEventListener('click', () => {
   const tweak = new Set([CAT.walls, CAT.ceiling, CAT.counters, CAT.trim, CAT.kitchenCabinets, CAT.otherCabinets, ...(CAT.accentWalls || []).map(a => a.paint)]);
   for (const [title, keys] of used) {
     if (title === 'Trim and doors') {
-      h += `<details class="wpall"${openWP ? ' open' : ''}><summary>Paint by wall (${wallList().length} walls)</summary><p class="muted">Each side of each wall. Tapping a wall in the model opens the same choice.</p>`;
-      for (const [n, sides] of wallList()) h += `<div class="wpw"><b>Wall ${n}</b>${sides.map(sd => wallPaintRow(n, sd, sd + ' side')).join('')}</div>`;
-      h += `</details>`;
+      const RL = roomList();
+      h += `<h4>Paint by room</h4><p class="muted">Open a room to colour all its walls or one wall at a time. Tapping a wall in the model opens the same choice.</p>`;
+      for (const [room, ps] of RL) {
+        const n = ps.filter(p => WP[p.key]).length + (WP['room:' + room] ? 1 : 0);
+        h += `<details class="wpall" data-room="${esc(room)}"${openRooms.has(room) ? ' open' : ''}><summary>${esc(room)} <span class="muted">${ps.length} wall${ps.length > 1 ? 's' : ''}${n ? ' · changed' : ''}</span></summary>${roomRow(room)}${ps.map(p => panelRow(p)).join('')}</details>`;
+      }
     }
     h += `<h4>${title}</h4>`;
     for (const k of keys) { const F = C[k]; if (!F) continue; const rooms = title === 'Floors' ? Object.entries(CAT.floors).filter(([, v]) => v === k).map(([r]) => r === '*' ? 'everywhere else' : r).join(', ') : '';
@@ -914,7 +1007,7 @@ function tweakHtml(k, F, tweak) {
 }
 // trim and doors share one stain
 const applyTry = (k, c) => { setTry(k, c); if (k === CAT.trim && CAT.doors) setTry(CAT.doors, c); };
-let openWP = false;
+const openRooms = new Set();
 function wallInput(e, rerender) {
   const t = e.target;
   if (t.dataset.wall && t.matches('input[type=color]')) { setWallPaint(t.dataset.wall, t.value); return true; }
@@ -922,7 +1015,7 @@ function wallInput(e, rerender) {
   const r = t.closest('[data-wallreset]'); if (r) { setWallPaint(r.dataset.wallreset, null); rerender(); return true; }
   return false;
 }
-const rerenderPanel = () => { openWP = !!$('panelbody').querySelector('details.wpall')?.open; const y = $('panelbody').scrollTop; $('finbtn').click(); $('panelbody').scrollTop = y; };
+const rerenderPanel = () => { openRooms.clear(); $('panelbody').querySelectorAll('details.wpall[open]').forEach(d => openRooms.add(d.dataset.room)); const y = $('panelbody').scrollTop; $('finbtn').click(); $('panelbody').scrollTop = y; };
 $('panelbody').addEventListener('change', e => { if (e.target.tagName === 'SELECT') wallInput(e, rerenderPanel); });
 $('panelbody').addEventListener('input', e => { if (e.target.dataset.wall) { if (e.target.tagName !== 'SELECT') wallInput(e, rerenderPanel); return; } const i = e.target.closest('input[type=color]'); if (i) applyTry(i.dataset.key, i.value); });
 $('cardbody').addEventListener('change', e => { if (e.target.tagName === 'SELECT') wallInput(e, () => showCard(lastCard)); });
@@ -992,7 +1085,7 @@ function frame(now) {
   if (hq) composer.render(dt); else renderer.render(scene, camera);
 }
 requestAnimationFrame(frame);
-window.walk = { goTo, me, doors, camera, pickables, ray, THREE, setStone };
+window.walk = { goTo, me, doors, camera, pickables, ray, THREE, setStone, PANELS, roomList };
 start();
 </script>
 </body>

@@ -57,6 +57,8 @@ a { color: #2c6aa0; }
   <span class="title">Walkthrough</span>
   <select id="room" aria-label="Go to a room"><option value="">Go to…</option></select>
   <button class="btn" id="eye" aria-pressed="false" title="Eye height">Seated</button>
+  <button class="btn" id="lights" aria-pressed="false">Lights</button>
+  <button class="btn" id="hq" aria-pressed="true" title="Soft shadows in corners (turn off if it runs slowly)">HQ</button>
   <button class="btn" id="mapbtn" aria-pressed="true">Map</button>
   <button class="btn" id="finbtn">Finishes</button>
 </div>
@@ -67,10 +69,15 @@ a { color: #2c6aa0; }
 <aside id="panel" hidden><button class="x" aria-label="Close">×</button><div id="panelbody"></div></aside>
 
 <script type="importmap">
-{ "imports": { "three": "./vendor/three/build/three.module.min.js" } }
+{ "imports": { "three": "./vendor/three/build/three.module.min.js", "three/addons/": "./vendor/three/examples/jsm/" } }
 </script>
 <script type="module">
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 const $ = id => document.getElementById(id);
 const status = t => { $('status').textContent = t; $('status').hidden = !t; };
 
@@ -102,18 +109,36 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'hi
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.9;
 document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xcfdde8);
 const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 600);
 camera.rotation.order = 'YXZ';
-function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 80 : 65; camera.updateProjectionMatrix(); }
-addEventListener('resize', resize); resize();
+// soft image-based light (a neutral room) for fill and reflections, plus ambient occlusion so corners and contact
+// points darken the way they do in a real room
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture;
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const ao = new GTAOPass(scene, camera, innerWidth, innerHeight);
+ao.updateGtaoMaterial({ radius: 1.6, distanceExponent: 1.5, thickness: 1.5, scale: 1.25, samples: 16 });
+ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 5, rings: 2, samples: 12 });
+ao.blendIntensity = 1.0;
+composer.addPass(ao); composer.addPass(new OutputPass());
+let hq = localStorage.getItem('zr-walk-hq') !== '0';
+function setHQ(on, save) { hq = on; $('hq').setAttribute('aria-pressed', String(on)); if (save) localStorage.setItem('zr-walk-hq', on ? '1' : '0'); resize(); }
+$('hq').addEventListener('click', () => setHQ(!hq, true));
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, hq ? 1.5 : 2));
+  renderer.setSize(w, h, false); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h);
+  camera.aspect = w / h; camera.fov = w < h ? 80 : 65; camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
 
-scene.add(new THREE.HemisphereLight(0xfff6ea, 0xd6c6ae, 1.5));
-scene.add(new THREE.AmbientLight(0xffffff, 0.45));
-const sun = new THREE.DirectionalLight(0xfff0d8, 2.6); sun.position.set(-60, 70, 40); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+const hemi = new THREE.HemisphereLight(0xfff6ea, 0xd6c6ae, 0.55); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff0d8, 3.2); sun.position.set(-60, 70, 40); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -50, right: 50, top: 50, bottom: -50, near: 10, far: 250 }); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.04; scene.add(sun);
 
 // ---------------------------------------------------------------- finish textures (drawn, so nothing to download)
@@ -123,12 +148,21 @@ function plankTexture(F) {
   const [pw, pl] = F.plank, PX = 8, cols = 6, rows = 3;
   const cv = document.createElement('canvas'); cv.width = cols * pw * PX; cv.height = Math.round(rows * pl * PX);
   const c = cv.getContext('2d'), pal = F.palette;
+  const bv = document.createElement('canvas'); bv.width = cv.width; bv.height = cv.height;   // height map: bevelled edges, faint grain
+  const b = bv.getContext('2d'); b.fillStyle = '#808080'; b.fillRect(0, 0, bv.width, bv.height);
   for (let i = 0; i < cols; i++) {
     const off = rnd() * pl * PX;
     for (let j = -1; j <= rows; j++) {
       const x = i * pw * PX, y = off + j * pl * PX, h = pl * PX;
       const base = new THREE.Color(pal[Math.floor(rnd() * pal.length)]);
       c.fillStyle = '#' + base.getHexString(); c.fillRect(x, y, pw * PX, h);
+      c.save(); c.beginPath(); c.rect(x, y, pw * PX, h); c.clip();
+      for (let k = 0; k < 5; k++) {                                       // soft light and dark patches so a plank isn't one flat tone
+        const bx = x + rnd() * pw * PX, by = y + rnd() * h, rr = pw * PX * (0.6 + rnd()), sh = base.clone().offsetHSL(0, -0.03, (rnd() - 0.5) * 0.16);
+        const gr = c.createRadialGradient(bx, by, 0, bx, by, rr); const hx = sh.getHex(), rgb = `${hx >> 16 & 255},${hx >> 8 & 255},${hx & 255}`; gr.addColorStop(0, `rgba(${rgb},1)`); gr.addColorStop(1, `rgba(${rgb},0)`);
+        c.save(); c.translate(bx, by); c.scale(1, 4); c.translate(-bx, -by); c.fillStyle = gr; c.globalAlpha = 0.7; c.fillRect(bx - rr, by - rr, rr * 2, rr * 2); c.restore();
+      }
+      c.restore();
       for (let g = 0; g < 26; g++) {                                     // grain: long thin streaks, lighter and darker
         const k = base.clone().offsetHSL(0, 0, (rnd() - 0.5) * 0.12);
         c.strokeStyle = '#' + k.getHexString(); c.globalAlpha = 0.35 + rnd() * 0.4; c.lineWidth = 0.6 + rnd() * 2.2;
@@ -138,11 +172,16 @@ function plankTexture(F) {
         c.stroke();
       }
       if (rnd() < 0.35) { c.globalAlpha = 0.5; c.fillStyle = '#5a3a22'; c.beginPath(); c.ellipse(x + rnd() * pw * PX, y + rnd() * h, 2 + rnd() * 4, 5 + rnd() * 10, 0, 0, Math.PI * 2); c.fill(); }   // a knot
-      c.globalAlpha = 1; c.fillStyle = 'rgba(60,40,25,.55)'; c.fillRect(x, y, pw * PX, 1.5);   // end joint
+      c.globalAlpha = 1; c.fillStyle = 'rgba(60,40,25,.35)'; c.fillRect(x, y, pw * PX, 1);   // end joint
+      b.fillStyle = '#383838'; b.fillRect(x, y - 1, pw * PX, 3);
+      for (let g = 0; g < 14; g++) { b.fillStyle = rnd() < 0.5 ? '#8a8a8a' : '#767676'; b.fillRect(x + rnd() * pw * PX, y, 1 + rnd() * 2, h); }
     }
-    c.fillStyle = 'rgba(60,40,25,.45)'; c.fillRect(i * pw * PX, 0, 1.5, cv.height);           // long edge
+    c.fillStyle = 'rgba(60,40,25,.3)'; c.fillRect(i * pw * PX, 0, 1, cv.height);              // long edge
+    const gx = i * pw * PX, gr = b.createLinearGradient(gx - 4, 0, gx + 4, 0);
+    gr.addColorStop(0, '#808080'); gr.addColorStop(0.45, '#303030'); gr.addColorStop(0.55, '#303030'); gr.addColorStop(1, '#808080');
+    b.fillStyle = gr; b.fillRect(gx - 4, 0, 8, bv.height);
   }
-  return { cv, w: cols * pw / 12, h: rows * pl / 12 };
+  return { cv, bv, w: cols * pw / 12, h: rows * pl / 12 };
 }
 function carpetTexture(F) {
   const cv = document.createElement('canvas'); cv.width = cv.height = 256; const c = cv.getContext('2d');
@@ -200,15 +239,25 @@ function setTry(key, color) {
   for (const m of LIVE[key] || []) { if (m.isColorAttr) m.set(c); else m.color.set(c); }
 }
 function finishMaterial(F, extra = {}) {
+  if (F.image) {
+    // a real product photo, tiled at its real size (imageSize = [width, height] in inches of floor or wall it shows)
+    const [iw, ih] = F.imageSize || [48, 48];
+    const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: F.roughness ?? 0.5, metalness: 0, ...extra });
+    m.userData.tile = [iw / 12, ih / 12];
+    new THREE.TextureLoader().load(F.image, tex => { tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.anisotropy = renderer.capabilities.getMaxAnisotropy(); m.map = tex; m.needsUpdate = true; });
+    return m;
+  }
   const t = F.pattern === 'plank' ? plankTexture(F) : F.pattern === 'carpet' ? carpetTexture(F) : F.pattern === 'tile' ? tileTexture(F) : null;
-  const m = new THREE.MeshStandardMaterial({ color: t ? 0xffffff : F.color, roughness: F.pattern === 'plank' ? 0.55 : F.pattern === 'tile' ? 0.35 : 0.95, metalness: 0, ...extra });
+  const m = new THREE.MeshStandardMaterial({ color: t ? 0xffffff : F.color, roughness: F.pattern === 'plank' ? 0.42 : F.pattern === 'tile' ? 0.35 : 0.95, metalness: 0, ...extra });
   if (t) {
     const tex = new THREE.CanvasTexture(t.cv); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     tex.anisotropy = renderer.capabilities.getMaxAnisotropy(); m.map = tex; m.userData.tile = [t.w, t.h];
+    if (t.bv) { const bt = new THREE.CanvasTexture(t.bv); bt.wrapS = bt.wrapT = THREE.RepeatWrapping; bt.anisotropy = tex.anisotropy; m.bumpMap = bt; m.bumpScale = 0.6; }
   }
   return m;
 }
 function swatch(F) {
+  if (F.image) return `background-image:url(${F.image})`;
   const t = F.pattern === 'plank' ? plankTexture(F) : F.pattern === 'carpet' ? carpetTexture(F) : F.pattern === 'tile' ? tileTexture(F) : null;
   return t ? `background-image:url(${t.cv.toDataURL('image/jpeg', 0.7)})` : `background:${F.color}`;
 }
@@ -235,7 +284,7 @@ async function start() {
       mat: (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9, ...o }),
     };
     const prelude = 'const { shell, plan, framing, electrical, plumbing, hvac } = SET; const { G, pickables, MAT, FURN, mat } = ctx;\n';
-    const ret = '\nreturn { buildShell, wallBoxes, buildFurniture, M, BX, BY, X0, Y0, F, CEIL_H, FC, ftIn };';
+    const ret = '\nreturn { buildShell, wallBoxes, buildFurniture, M, BX, BY, X0, Y0, F, CEIL_H, FC, ftIn, KITCHEN };';
     api = new Function('THREE', 'SET', 'ctx', prelude + x.code + ret)(THREE, SET, ctx);
     api.buildShell();
     for (const w of SET.framing.walls) api.wallBoxes(w, true, paint);
@@ -243,7 +292,10 @@ async function start() {
     for (const m of G.shell.children) if (m.material === ctx.MAT.glass) m.castShadow = false;
     recolorCabinets(mf);
     buildFloors(mf); buildCeiling(mf(CAT.ceiling)); buildTrim(mf(CAT.trim)); buildItems(); buildOutside();
+    buildFixtures(); buildAppliances();
     buildColliders(); buildDoors(mf(CAT.doors || CAT.trim)); buildColliders(); buildRoomMenu(); drawMap();
+    scene.traverse(o => { if (o.material && o.material.isMeshStandardMaterial) o.material.envMapIntensity = o.material.map || o.material.onBeforeCompile.toString().includes('woodMap') ? 0.22 : o.material.vertexColors ? 0.35 : 0.4; });
+    resize(); setLights(lightsOn);
     goTo(entry());
     status('');
   } catch (e) { console.error(e); status('Could not build the walkthrough: ' + e.message); }
@@ -265,10 +317,60 @@ function recolorCabinets(mf) {
     }
     col.needsUpdate = true;
   }
+  const W = mf(CAT.kitchenCabinets);
+  if (W.image) woodCabinets(W, kc);
   const colorSetter = list => ({ isColorAttr: true, set(c) { const done = new Set(); for (const [a, i] of list) { a.setXYZ(i, c.r, c.g, c.b); done.add(a); } for (const a of done) a.needsUpdate = true; } });
   (LIVE[CAT.kitchenCabinets] = LIVE[CAT.kitchenCabinets] || []).push(colorSetter(idx.k));
   (LIVE[CAT.otherCabinets] = LIVE[CAT.otherCabinets] || []).push(colorSetter(idx.o));
   (LIVE[CAT.counters] = LIVE[CAT.counters] || []).push(colorSetter(idx.c));
+}
+
+// the cabinet photo's grain on every kitchen surface that has the cabinet colour; counters, steel and pulls keep theirs.
+// The furniture has no texture coordinates, so each face is mapped flat from the side it faces.
+function woodCabinets(W, kc) {
+  const tex = new THREE.TextureLoader().load(W.image); tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.MirroredRepeatWrapping; tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  const [tw, th] = (W.imageSize || [6, 30]).map(v => v / 12);
+  const mat = G.furn.children[0]?.material.clone(); if (!mat) return;
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.woodMap = { value: tex };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float wood; attribute vec2 woodUv; varying float vWood; varying vec2 vWoodUv;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWood = wood; vWoodUv = woodUv;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D woodMap; varying float vWood; const float WOOD_GAIN = ' + (W.gain || 2.5).toFixed(2) + '; varying vec2 vWoodUv;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, min(texture2D(woodMap, vWoodUv).rgb * WOOD_GAIN, vec3(1.0)), step(0.5, vWood));');
+  };
+  const near = (a, r, g, b) => Math.abs(a.r - r) + Math.abs(a.g - g) + Math.abs(a.b - b) < 0.004;
+  for (const m of G.furn.children) {
+    if (!/kitchen|island|cabinet|oven|fridge|pantry/i.test(m.userData.text || '')) continue;
+    const g = m.geometry, P = g.attributes.position, N = g.attributes.normal, C = g.attributes.color, n = P.count;
+    const wood = new Float32Array(n), uv = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) {
+      wood[i] = near(kc, C.getX(i), C.getY(i), C.getZ(i)) ? 1 : 0;
+      const ax = Math.abs(N.getX(i)), ay = Math.abs(N.getY(i)), az = Math.abs(N.getZ(i)), x = P.getX(i), y = P.getY(i), z = P.getZ(i);
+      const [u, v] = ay > ax && ay > az ? [x, z] : ax > az ? [z, y] : [x, y];
+      uv[i * 2] = u / tw; uv[i * 2 + 1] = v / th;
+    }
+    g.setAttribute('wood', new THREE.BufferAttribute(wood, 1)); g.setAttribute('woodUv', new THREE.BufferAttribute(uv, 2));
+    m.material = mat;
+  }
+}
+// appliance fronts: the product photo on a panel just in front of the drawn appliance
+function buildAppliances() {
+  const A = CAT.appliances || {}, K = api.KITCHEN;
+  for (const R of K.runs) {
+    const s = Math.sign(R.back - R.front);
+    for (const I of R.items) {
+      const a = A[I.id]; if (!a || !a.image) continue;
+      const z1 = I.kind === 'fridge' ? 0.5 : I.kind === 'dw' ? K.toe : I.z1, z2 = I.kind === 'fridge' ? I.z2 - 1 : I.kind === 'dw' ? K.top - K.thk : I.z2;
+      const d = -(I.kind === 'fridge' ? I.proud || 0 : 0) - 0.5;
+      const P = api.M(R.front + s * d / 12, R.y0 + (I.u1 + I.u2) / 24), w = (I.u2 - I.u1) / 12, h = (z2 - z1) / 12;
+      const mat = new THREE.MeshStandardMaterial({ color: 0xd4d4d4, roughness: 0.35, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2 });
+      new THREE.TextureLoader().load(a.image, t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); mat.map = t; mat.needsUpdate = true; });
+      const pl = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+      pl.position.set(P.x, (z1 + z2) / 24, P.z); if (s > 0) pl.rotation.y = Math.PI;
+      pl.receiveShadow = true; pl.userData = { kind: 'item', item: { status: 'chosen', ...a }, text: a.name }; pickables.push(pl); G.items.add(pl);
+    }
+  }
 }
 
 // plan rectangle -> a flat quad at height y with world-space UVs so textures keep their real size
@@ -289,6 +391,8 @@ function roomNames() {
   // the plan's room-name labels, the same filter the app uses for its furniture
   return SET.plan.labels.filter(([, , t, s]) => s >= 8 && /^[A-Za-z0-9][A-Za-z0-9 &]*$/.test(t) && /[A-Za-z]{2}/.test(t) && !/^(TV|Hall|Hallway|Elev|Stair|N|S)\b/.test(t));
 }
+// a photo's planks run across the picture, so it is laid with its axes swapped to keep the planks north-south
+const runOf = F => F.image ? (F.imageRun || 'ew') : F.run;
 function buildFloors(mf) {
   const { X0, Y0, BX, BY, F } = api, st = SET.shell.core.stair;
   const mats = {};
@@ -296,7 +400,7 @@ function buildFloors(mf) {
   const floorKey = CAT.floors['*'] || 'lvp';
   const IX0 = X0 + F, IX1 = BX - F, IY0 = Y0 + F, IY1 = BY - F;
   for (const [x1, x2, y1, y2] of [[IX0, st[0], IY0, IY1], [st[1], IX1, IY0, IY1], [st[0], st[1], IY0, st[2]], [st[0], st[1], st[3], IY1]]) {
-    const m = matOf(floorKey), q = quad(x1, x2, y1, y2, 0.004, m, m.userData.tile, mf(floorKey).run);
+    const m = matOf(floorKey), q = quad(x1, x2, y1, y2, 0.004, m, m.userData.tile, runOf(mf(floorKey)));
     q.receiveShadow = true; q.userData = finishData(mf(floorKey), 'floor'); pickables.push(q); G.floor.add(q);
   }
   // room overrides, largest first so a small room inside a big one (the powder in the office) wins
@@ -311,7 +415,7 @@ function buildFloors(mf) {
   for (const r of CAT.floorRects || []) list.push([...r.rect, r.material, r.note || '']);
   list.sort((p, q) => (q[1] - q[0]) * (q[3] - q[2]) - (p[1] - p[0]) * (p[3] - p[2]));
   for (const [x1, x2, y1, y2, key, nm] of list) {
-    const m = matOf(key), q = quad(x1, x2, y1, y2, 0.006, m, m.userData.tile, mf(key).run);
+    const m = matOf(key), q = quad(x1, x2, y1, y2, 0.006, m, m.userData.tile, runOf(mf(key)));
     q.receiveShadow = true; q.userData = finishData(mf(key), nm + ' floor'); pickables.push(q); G.floor.add(q);
   }
 }
@@ -424,6 +528,45 @@ function buildDoors(F) {
       for (let i = 0; i < n; i++) slab(a + i * pw + 0.01, a + (i + 1) * pw - 0.01, k - T / 2 + (i % 2 ? 0.04 : -0.04), k + T / 2 + (i % 2 ? 0.04 : -0.04), 0.04, H);
     }
   }
+}
+
+// ---------------------------------------------------------------- ceiling cans and pendants from E-1, and "Lights" (evening) mode
+// A phone can't run 50 lights, so the 8 cans nearest you light the room; the rest glow.
+const cans = [], pool = [];
+let lightsOn = localStorage.getItem('zr-walk-lights') === '1';
+const canTrim = new THREE.MeshStandardMaterial({ color: 0xf4f3ef, roughness: 0.4 });
+const lensMat = new THREE.MeshStandardMaterial({ color: 0xfaf6ee, emissive: 0xfff1d6, emissiveIntensity: 0, roughness: 0.3 });
+function buildFixtures() {
+  const C = api.CEIL_H;
+  for (const d of SET.electrical.devices) {
+    const P = api.M(d.x, d.y);
+    if (['can', 'wet', 'combo'].includes(d.type)) {
+      const r = (d.type === 'combo' ? 6 : 2.6) / 12;
+      const t = new THREE.Mesh(new THREE.CylinderGeometry(r + 0.06, r + 0.06, 0.02, 24), canTrim); t.position.set(P.x, C - 0.012, P.z); G.items.add(t);
+      const l = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.02, 24), lensMat); l.position.set(P.x, C - 0.03, P.z); G.items.add(l);
+      l.userData = { kind: 'fixture', text: `${d.id}: ${d.legend || 'recessed light'}` }; pickables.push(l);
+      cans.push(P);
+    } else if (d.type === 'pend') {
+      const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.55, 0.7, 32, 1, true), new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.4, metalness: 0.5, side: THREE.DoubleSide }));
+      shade.position.set(P.x, 6.6, P.z); shade.castShadow = true; shade.userData = { kind: 'fixture', text: `${d.id}: ${d.legend || 'pendant'} (style not picked yet)` }; pickables.push(shade); G.items.add(shade);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 12), lensMat); bulb.position.set(P.x, 6.35, P.z); G.items.add(bulb);
+      const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, C - 6.95, 6), new THREE.MeshStandardMaterial({ color: 0x222222 })); cord.position.set(P.x, (C + 6.95) / 2, P.z); G.items.add(cord);
+      cans.push({ x: P.x, z: P.z, y: 6.3 });
+    }
+  }
+  for (let i = 0; i < 8; i++) { const L = new THREE.PointLight(0xffe2bd, 0, 22, 1.6); scene.add(L); pool.push(L); }
+}
+function setLights(on) {
+  lightsOn = on; localStorage.setItem('zr-walk-lights', on ? '1' : '0'); $('lights').setAttribute('aria-pressed', String(on));
+  sun.intensity = on ? 0.25 : 3.2; hemi.intensity = on ? 0.18 : 0.55;
+  scene.background.set(on ? 0x27313d : 0xcfdde8);
+  lensMat.emissiveIntensity = on ? 2.2 : 0;
+  placeLights();
+}
+$('lights').addEventListener('click', () => setLights(!lightsOn));
+function placeLights() {
+  const near = cans.map(c => [c, (c.x - me.x) ** 2 + (c.z - me.z) ** 2]).sort((a, b) => a[1] - b[1]).slice(0, pool.length);
+  pool.forEach((L, i) => { const c = near[i]; if (!lightsOn || !c) { L.intensity = 0; return; } L.position.set(c[0].x, (c[0].y ?? api.CEIL_H) - 0.25, c[0].z); L.intensity = 14; });
 }
 
 // ---------------------------------------------------------------- catalog items
@@ -556,6 +699,8 @@ $('finbtn').addEventListener('click', () => {
     for (const k of keys) { const F = C[k]; if (!F) continue; const rooms = title === 'Floors' ? Object.entries(CAT.floors).filter(([, v]) => v === k).map(([r]) => r === '*' ? 'everywhere else' : r).join(', ') : '';
       h += `<div class="fin"><div class="sw" style="${swatch(F)}"></div><div><b>${esc(F.name)}</b>${tagOf(F.status)}<br><span class="muted">${esc(F.product || '')}</span>${rooms ? `<br>${esc(rooms)}` : ''}${F.link ? `<br><a href="${esc(F.link)}" target="_blank" rel="noopener">Product page</a>` : ''}${tweakHtml(k, F, tweak)}</div></div>`; }
   }
+  const AP = Object.values(CAT.appliances || {});
+  if (AP.length) { h += `<h4>Appliances</h4>`; for (const I of AP) h += `<div class="fin"><div class="sw" style="background-image:url(${esc(I.image)});background-size:contain;background-repeat:no-repeat;background-position:center"></div><div><b>${esc(I.name)}</b>${tagOf('chosen')}<br><span class="muted">${esc(I.product || '')}</span>${I.link ? `<br><a href="${esc(I.link)}" target="_blank" rel="noopener">Product page</a>` : ''}</div></div>`; }
   h += `<h4>Items</h4>`;
   if (!(CAT.items || []).length) h += `<p class="muted">None added yet.</p>`;
   for (const I of CAT.items || []) h += `<div class="fin"><div class="sw" style="background:${esc(I.color || '#bbb')}"></div><div><b>${esc(I.name)}</b>${tagOf(I.status || 'chosen')}<br><span class="muted">${esc(I.product || '')}</span>${I.link ? `<br><a href="${esc(I.link)}" target="_blank" rel="noopener">Product page</a>` : ''}</div></div>`;
@@ -605,11 +750,15 @@ $('mapbtn').addEventListener('click', () => { map.hidden = !map.hidden; $('mapbt
 addEventListener('resize', drawMap);
 
 // ---------------------------------------------------------------- loop
-let last = performance.now(), mapT = 0;
+let last = performance.now(), mapT = 0, perfN = 0, perfT = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (!api) return;
+  if (hq && perfN >= 0 && localStorage.getItem('zr-walk-hq') === null) {   // first visit: drop the soft shadows if this device is slow
+    perfN++; perfT += dt;
+    if (perfN === 90) { if (perfT / perfN > 0.045) setHQ(false); perfN = -1; }
+  }
   let f = -joy.y, s = joy.x;
   if (keys.has('w') || keys.has('arrowup')) f += 1;
   if (keys.has('s') || keys.has('arrowdown')) f -= 1;
@@ -628,8 +777,8 @@ function frame(now) {
   camera.position.set(me.x, me.eye, me.z);
   camera.rotation.set(-me.pitch, me.yaw, 0);
   sun.target.position.set(me.x, 0, me.z); sun.position.set(me.x - 60, 70, me.z + 40); sun.target.updateMatrixWorld();
-  if ((mapT += dt) > 0.08) { mapT = 0; drawMap(); }
-  renderer.render(scene, camera);
+  if ((mapT += dt) > 0.08) { mapT = 0; drawMap(); if (lightsOn) placeLights(); }
+  if (hq) composer.render(dt); else renderer.render(scene, camera);
 }
 requestAnimationFrame(frame);
 window.walk = { goTo, me };

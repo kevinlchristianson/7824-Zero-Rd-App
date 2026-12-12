@@ -528,6 +528,7 @@ function buildDoors(F) {
       if (levers) part(grp, 0.09, 0.09, 0.12, W - 0.26, 3.0, face + (face < zs * T / 2 ? -0.06 : 0.06) * (zs || 1), lever, data);
     }
   };
+  const hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false });
   const yawOf = (dx, dz) => Math.atan2(-dz, dx);
   for (const w of SET.framing.walls) for (const o of w.openings) {
     if (!['swing', 'pocket', 'bifold'].includes(o.kind)) continue;
@@ -558,6 +559,9 @@ function buildDoors(F) {
       leaf(g, W, zs, data, false);
       door.apply = tt => { g.position.copy(g0).addScaledVector(slideDir, (W - 0.33) * tt); };
       door.parts.push(g); G.doors.add(g);
+      // open, the leaf hides in the wall, so the doorway itself is the tap target (kept out of the colliders)
+      const hc = P(mid, k), hit = new THREE.Mesh(new THREE.BoxGeometry(W, H, t + 0.1), hitMat);
+      hit.position.set(hc.x, 0.04 + H / 2, hc.z); hit.rotation.y = base; hit.userData = data; pickables.push(hit); scene.add(hit);
     } else {
       // bifold: two pairs, folding to each jamb toward the room side
       const f = across(1) >= across(-1) ? 1 : -1, pw = (W - 0.02) / 4;
@@ -867,7 +871,7 @@ function frame(now) {
   if (hq) composer.render(dt); else renderer.render(scene, camera);
 }
 requestAnimationFrame(frame);
-window.walk = { goTo, me, doors };
+window.walk = { goTo, me, doors, camera, pickables, ray, THREE };
 start();
 </script>
 </body>

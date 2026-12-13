@@ -50,6 +50,19 @@ service cloud.firestore {
         && request.resource.data.at == request.time;
       allow delete: if request.auth != null && isOwner();
     }
+    // The interior-design walkthrough's shared choices (walk.html): one document, any crew member can change it.
+    match /rooms/{room}/design/{id} {
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null
+        && id == 'finishes'
+        && request.resource.data.keys().hasOnly(['colors', 'stone', 'walls', 'uid', 'at'])
+        && request.resource.data.keys().hasAll(['colors', 'stone', 'walls', 'uid', 'at'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.at == request.time
+        && request.resource.data.colors is map && request.resource.data.colors.size() <= 200
+        && request.resource.data.walls is map && request.resource.data.walls.size() <= 1000
+        && request.resource.data.stone is string && request.resource.data.stone.size() <= 80;
+    }
     match /rooms/{room}/done/{id} {
       allow read: if request.auth != null;
       allow create: if request.auth != null

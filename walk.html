@@ -71,6 +71,7 @@ a { color: #2c6aa0; }
 <div id="card" hidden><button class="x" aria-label="Close">×</button><div id="cardbody"></div></div>
 <aside id="panel" hidden><button class="x" aria-label="Close">×</button><div id="panelbody"></div></aside>
 
+<script src="chat-config.js"></script>
 <script type="importmap">
 { "imports": { "three": "./vendor/three/build/three.module.min.js", "three/addons/": "./vendor/three/examples/jsm/" } }
 </script>
@@ -272,7 +273,7 @@ function graniteCanvas(spec, px = 512, inches = 24) {
 const STONE = { name: localStorage.getItem('zr-walk-stone') || '', map: { value: null }, on: { value: 0 }, ready: false };
 function setStone(name) {
   const S = (CAT.materials[CAT.counters] || {}).granites || {};
-  STONE.name = S[name] ? name : ''; localStorage.setItem('zr-walk-stone', STONE.name);
+  STONE.name = S[name] ? name : ''; localStorage.setItem('zr-walk-stone', STONE.name); shareSoon();
   STONE.on.value = STONE.name ? 1 : 0;
   if (!STONE.name || !STONE.ready) return;
   const tex = new THREE.CanvasTexture(graniteCanvas(S[STONE.name], 1024)); tex.colorSpace = THREE.SRGBColorSpace;
@@ -282,13 +283,63 @@ function setStone(name) {
 const thumbs = {};
 const graniteThumb = (name, spec) => thumbs[name] || (thumbs[name] = graniteCanvas(spec, 96, 6).toDataURL('image/jpeg', 0.8));
 
-// finishes you can try on the phone before deciding: kept on this device only until they go into the catalog
+// ---------------------------------------------------------------- one shared set of choices
+// The colours, counter look and wall paint picked here live in one Firestore document (rooms/<room>/design/finishes,
+// the crew chat's database), so every phone and computer sees the same set; each change saves within a second.
+// Until it connects (or if the rules aren't published yet) choices stay on this device and go up once it can.
+const SHARE = { conn: null, state: 'Connecting…', applying: false, timer: 0, ready: false };
+function shareSoon() {
+  if (SHARE.applying) return;
+  clearTimeout(SHARE.timer); SHARE.timer = setTimeout(shareNow, 700);
+  shareState(SHARE.conn && SHARE.ready ? 'Saving…' : SHARE.state);
+}
+async function shareNow() {
+  const c = SHARE.conn; if (!c || !SHARE.ready) return;
+  try {
+    await c.F.setDoc(c.ref, { colors: { ...TRY }, stone: STONE.name || '', walls: { ...WP }, uid: c.uid, at: c.F.serverTimestamp() });
+    shareState('Saved for every device');
+  } catch (e) { console.warn(e); shareState(/permission/i.test(e.message) ? 'Saved on this device only: the database rules need publishing (see firestore.rules)' : 'Saved on this device only: ' + e.message); }
+}
+function shareState(t) { SHARE.state = t; const el = document.getElementById('sharestate'); if (el) el.textContent = t; }
+function applyShared(d) {
+  SHARE.applying = true;
+  try {
+    const colors = d.colors || {}, walls = d.walls || {};
+    for (const k of new Set([...Object.keys(TRY), ...Object.keys(colors)])) if ((TRY[k] || '') !== (colors[k] || '')) setTry(k, colors[k] || null);
+    for (const k of Object.keys(WP)) delete WP[k]; Object.assign(WP, walls);
+    localStorage.setItem('zr-walk-wallpaint', JSON.stringify(WP)); if (PAINT) paintAccents(k => CAT.materials[k], PAINT.main);
+    if ((d.stone || '') !== STONE.name) setStone(d.stone || '');
+    if (!$('panel').hidden && !$('panel').contains(document.activeElement)) rerenderPanel();
+  } finally { SHARE.applying = false; }
+}
+function startSharing() {
+  const cfg = window.ZR_CHAT || {};
+  if (!cfg.firebase || !cfg.firebase.projectId) { shareState('Saved on this device only (no database set up)'); return; }
+  const base = `https://www.gstatic.com/firebasejs/${cfg.sdk || '12.18.0'}/`;
+  Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-auth.js'), import(base + 'firebase-firestore.js')]).then(async ([A, U, F]) => {
+    const app = A.initializeApp(cfg.firebase, 'zr-walk'), db = F.getFirestore(app);
+    const cred = await U.signInAnonymously(U.getAuth(app));
+    const ref = F.doc(db, 'rooms', cfg.room || 'zero-rd-crew', 'design', 'finishes');
+    SHARE.conn = { F, ref, uid: cred.user.uid };
+    F.onSnapshot(ref, snap => {
+      const first = !SHARE.ready; SHARE.ready = true;
+      if (!snap.exists()) {                                             // nobody has shared yet: the first device that has choices starts it
+        if (Object.keys(TRY).length || Object.keys(WP).length || STONE.name) shareNow(); else shareState('Nothing shared yet');
+        return;
+      }
+      if (snap.metadata.hasPendingWrites) return;                       // our own save echoing back
+      applyShared(snap.data()); if (first || SHARE.state === 'Connecting…') shareState('Saved for every device');
+    }, e => { console.warn(e); shareState(/permission/i.test(e.message) ? 'Saved on this device only: the database rules need publishing (see firestore.rules)' : 'Saved on this device only: ' + e.message); });
+  }).catch(e => { console.warn(e); shareState('Saved on this device only (offline)'); });
+}
+
+// finishes you can try before deciding: shared through the crew database (one set for every device), kept on the device too
 const TRY = JSON.parse(localStorage.getItem('zr-walk-try') || '{}');
 const LIVE = {};                                                // catalog key -> materials to recolour
 function liveColor(key, F) { return TRY[key] || F.color; }
 function setTry(key, color) {
   if (color) TRY[key] = color; else delete TRY[key];
-  localStorage.setItem('zr-walk-try', JSON.stringify(TRY));
+  localStorage.setItem('zr-walk-try', JSON.stringify(TRY)); shareSoon();
   const c = new THREE.Color(liveColor(key, CAT.materials[key]));
   for (const m of LIVE[key] || []) { if (m.isColorAttr) m.set(c); else m.color.set(c); }
 }
@@ -358,7 +409,7 @@ async function start() {
     scene.traverse(o => { if (o.material && o.material.isMeshStandardMaterial) o.material.envMapIntensity = o.material.map || o.material.onBeforeCompile.toString().includes('woodMap') ? 0.22 : o.material.vertexColors ? 0.35 : 0.4; });
     resize(); setLights(lightsOn);
     goTo(entry());
-    status('');
+    status(''); startSharing();
   } catch (e) { console.error(e); status('Could not build the walkthrough: ' + e.message); }
 }
 
@@ -559,7 +610,7 @@ function paintAccents(mf, paint) {
 function setWallPaint(key, hex) {
   if (hex) WP[key] = hex; else delete WP[key];
   if (key.startsWith('room:') && hex) { const room = key.slice(5); for (const p of PANELS) if (p.room === room) delete WP[p.key]; }   // the whole room wins
-  localStorage.setItem('zr-walk-wallpaint', JSON.stringify(WP));
+  localStorage.setItem('zr-walk-wallpaint', JSON.stringify(WP)); shareSoon();
   paintAccents(k => CAT.materials[k], PAINT.main);
 }
 // rooms in plan order, each with its walls: [room, [{ key, label, ... }]]
@@ -970,7 +1021,7 @@ $('card').querySelector('.x').addEventListener('click', () => { $('card').hidden
 // ---------------------------------------------------------------- finishes panel
 $('finbtn').addEventListener('click', () => {
   const C = CAT.materials, used = [['Floors', [...new Set(Object.values(CAT.floors).concat((CAT.floorRects || []).map(r => r.material)))]], ['Walls and ceiling', [CAT.walls, ...new Set((CAT.accentWalls || []).map(a => a.paint)), CAT.ceiling]], ['Trim and doors', [CAT.trim, CAT.doors]], ['Kitchen', [CAT.kitchenCabinets, CAT.counters]], ['Baths', [CAT.otherCabinets]]];
-  let h = `<h2>Finishes</h2><p class="muted">Model from the app ${esc(appVersion)}; finishes list updated ${esc(CAT.updated)}. Send me a product link and where it goes, and I'll add it here. Colours you try below stay on this device until you tell me to keep them.</p>`;
+  let h = `<h2>Finishes</h2><p class="muted">Model from the app ${esc(appVersion)}; finishes list updated ${esc(CAT.updated)}. Send me a product link and where it goes, and I'll add it here. Choices below are shared: every device that opens the walkthrough sees the same set.</p><p class="muted"><b id="sharestate">${esc(SHARE.state)}</b></p>`;
   const tweak = new Set([CAT.walls, CAT.ceiling, CAT.counters, CAT.trim, CAT.kitchenCabinets, CAT.otherCabinets, ...(CAT.accentWalls || []).map(a => a.paint)]);
   for (const [title, keys] of used) {
     if (title === 'Trim and doors') {

@@ -61,14 +61,14 @@
       "name": "Wall paint: Behr Swiss Coffee 12",
       "product": "Behr 'Country Rustic' palette (Kevin, 2026-12-12). Main wall colour assumed; tap a chip to try others.",
       "status": "tbd",
-      "color": "#e7dcca",
+      "color": "#f1ede0",
       "stains": {
-        "Swiss Coffee 12": "#e7dcca",
-        "Rustic Taupe N200-4": "#998673",
-        "Jojoba N390-3": "#999677",
-        "Weathered Moss N380-3": "#656349",
-        "Dark Truffle PPU5-19": "#684c38",
-        "Espresso Beans": "#3f2c21"
+        "Swiss Coffee 12": "#f1ede0",
+        "Rustic Taupe N200-4": "#a69c91",
+        "Jojoba N390-3": "#b0b9a6",
+        "Weathered Moss N380-3": "#babbb3",
+        "Dark Truffle PPU5-19": "#594d46",
+        "Espresso Beans": "#4c443e"
       }
     },
     "ceiling": {
@@ -77,9 +77,9 @@
       "status": "tbd",
       "color": "#f7f6f2",
       "stains": {
-        "Swiss Coffee 12 (match walls, flat)": "#e7dcca",
-        "Polar Bear 75 (soft white)": "#ece6d8",
-        "Ultra Pure White": "#f4f4f1"
+        "Swiss Coffee 12 (match walls, flat)": "#f1ede0",
+        "Polar Bear 75 (soft white)": "#f5f4ec",
+        "Ultra Pure White": "#f8f9f3"
       }
     },
     "alder": {
@@ -636,28 +636,28 @@
       "name": "Accent: Behr Jojoba N390-3 (sage)",
       "product": "Walls 31, 38 and 17, the outside of the laundry and coat-closet block (Kevin, 2026-12-12: \"maybe sage green\")",
       "status": "tbd",
-      "color": "#999677",
+      "color": "#b0b9a6",
       "stains": {
-        "Swiss Coffee 12": "#e7dcca",
-        "Rustic Taupe N200-4": "#998673",
-        "Jojoba N390-3": "#999677",
-        "Weathered Moss N380-3": "#656349",
-        "Dark Truffle PPU5-19": "#684c38",
-        "Espresso Beans": "#3f2c21"
+        "Swiss Coffee 12": "#f1ede0",
+        "Rustic Taupe N200-4": "#a69c91",
+        "Jojoba N390-3": "#b0b9a6",
+        "Weathered Moss N380-3": "#babbb3",
+        "Dark Truffle PPU5-19": "#594d46",
+        "Espresso Beans": "#4c443e"
       }
     },
     "accent-brown": {
       "name": "Accent: Behr Dark Truffle PPU5-19 (brown)",
       "product": "Wall 27, the living-room TV wall (Kevin, 2026-12-12: \"more dramatic ... maybe a brown\")",
       "status": "tbd",
-      "color": "#684c38",
+      "color": "#594d46",
       "stains": {
-        "Swiss Coffee 12": "#e7dcca",
-        "Rustic Taupe N200-4": "#998673",
-        "Jojoba N390-3": "#999677",
-        "Weathered Moss N380-3": "#656349",
-        "Dark Truffle PPU5-19": "#684c38",
-        "Espresso Beans": "#3f2c21"
+        "Swiss Coffee 12": "#f1ede0",
+        "Rustic Taupe N200-4": "#a69c91",
+        "Jojoba N390-3": "#b0b9a6",
+        "Weathered Moss N380-3": "#babbb3",
+        "Dark Truffle PPU5-19": "#594d46",
+        "Espresso Beans": "#4c443e"
       }
     }
   },

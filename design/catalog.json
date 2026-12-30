@@ -64,7 +64,6 @@
       "color": "#e7dbca",
       "stains": {
         "Swiss Coffee 12": "#f1ede0",
-        "Toasted Barley PPL-60": "#e7ddcb",
         "Cascade Beige N240-1": "#e7dbca",
         "Rustic Taupe N200-4": "#a69c91",
         "Toffee Crunch 700D-5": "#9f8870",
@@ -72,23 +71,19 @@
         "Jojoba N390-3": "#b0b9a6",
         "Weathered Moss N380-3": "#babbb3",
         "Dried Rosemary S350-4A": "#a7a07e",
-        "Cricket PPU9-22": "#a6a081",
         "Milkweed Pod S380-5": "#95987e",
         "Truly Olive S350-6": "#777250",
         "Amazon Jungle PPU9-24": "#686747",
         "Maple Glaze PPU3-16": "#a76944",
         "Ancient Root PPU4-20": "#70553d",
         "Chocolate Therapy N150-7": "#5f4940",
-        "Wild Horse S-G-770": "#634a40",
         "Dark Truffle PPU5-19": "#594d46",
-        "Cordovan Leather BXC-78": "#57443d",
         "Espresso Beans PPU5-01": "#4c443e",
         "Sweet Molasses PPU5-20": "#4b423f"
       },
       "groups": {
         "Whites & creams": [
           "Swiss Coffee 12",
-          "Toasted Barley PPL-60",
           "Cascade Beige N240-1"
         ],
         "Taupes & tans": [
@@ -100,7 +95,6 @@
           "Jojoba N390-3",
           "Weathered Moss N380-3",
           "Dried Rosemary S350-4A",
-          "Cricket PPU9-22",
           "Milkweed Pod S380-5",
           "Truly Olive S350-6",
           "Amazon Jungle PPU9-24"
@@ -111,9 +105,7 @@
         "Browns": [
           "Ancient Root PPU4-20",
           "Chocolate Therapy N150-7",
-          "Wild Horse S-G-770",
           "Dark Truffle PPU5-19",
-          "Cordovan Leather BXC-78",
           "Espresso Beans PPU5-01",
           "Sweet Molasses PPU5-20"
         ]
@@ -126,7 +118,6 @@
       "color": "#f7f6f2",
       "stains": {
         "Cascade Beige N240-1 (match walls, flat)": "#e7dbca",
-        "Toasted Barley PPL-60 (flat)": "#e7ddcb",
         "Swiss Coffee 12 (match walls, flat)": "#f1ede0",
         "Polar Bear 75 (soft white)": "#f5f4ec",
         "Ultra Pure White": "#f8f9f3"
@@ -689,7 +680,6 @@
       "color": "#95987e",
       "stains": {
         "Swiss Coffee 12": "#f1ede0",
-        "Toasted Barley PPL-60": "#e7ddcb",
         "Cascade Beige N240-1": "#e7dbca",
         "Rustic Taupe N200-4": "#a69c91",
         "Toffee Crunch 700D-5": "#9f8870",
@@ -697,23 +687,19 @@
         "Jojoba N390-3": "#b0b9a6",
         "Weathered Moss N380-3": "#babbb3",
         "Dried Rosemary S350-4A": "#a7a07e",
-        "Cricket PPU9-22": "#a6a081",
         "Milkweed Pod S380-5": "#95987e",
         "Truly Olive S350-6": "#777250",
         "Amazon Jungle PPU9-24": "#686747",
         "Maple Glaze PPU3-16": "#a76944",
         "Ancient Root PPU4-20": "#70553d",
         "Chocolate Therapy N150-7": "#5f4940",
-        "Wild Horse S-G-770": "#634a40",
         "Dark Truffle PPU5-19": "#594d46",
-        "Cordovan Leather BXC-78": "#57443d",
         "Espresso Beans PPU5-01": "#4c443e",
         "Sweet Molasses PPU5-20": "#4b423f"
       },
       "groups": {
         "Whites & creams": [
           "Swiss Coffee 12",
-          "Toasted Barley PPL-60",
           "Cascade Beige N240-1"
         ],
         "Taupes & tans": [
@@ -725,7 +711,6 @@
           "Jojoba N390-3",
           "Weathered Moss N380-3",
           "Dried Rosemary S350-4A",
-          "Cricket PPU9-22",
           "Milkweed Pod S380-5",
           "Truly Olive S350-6",
           "Amazon Jungle PPU9-24"
@@ -736,9 +721,7 @@
         "Browns": [
           "Ancient Root PPU4-20",
           "Chocolate Therapy N150-7",
-          "Wild Horse S-G-770",
           "Dark Truffle PPU5-19",
-          "Cordovan Leather BXC-78",
           "Espresso Beans PPU5-01",
           "Sweet Molasses PPU5-20"
         ]
@@ -751,7 +734,6 @@
       "color": "#70553d",
       "stains": {
         "Swiss Coffee 12": "#f1ede0",
-        "Toasted Barley PPL-60": "#e7ddcb",
         "Cascade Beige N240-1": "#e7dbca",
         "Rustic Taupe N200-4": "#a69c91",
         "Toffee Crunch 700D-5": "#9f8870",
@@ -759,23 +741,19 @@
         "Jojoba N390-3": "#b0b9a6",
         "Weathered Moss N380-3": "#babbb3",
         "Dried Rosemary S350-4A": "#a7a07e",
-        "Cricket PPU9-22": "#a6a081",
         "Milkweed Pod S380-5": "#95987e",
         "Truly Olive S350-6": "#777250",
         "Amazon Jungle PPU9-24": "#686747",
         "Maple Glaze PPU3-16": "#a76944",
         "Ancient Root PPU4-20": "#70553d",
         "Chocolate Therapy N150-7": "#5f4940",
-        "Wild Horse S-G-770": "#634a40",
         "Dark Truffle PPU5-19": "#594d46",
-        "Cordovan Leather BXC-78": "#57443d",
         "Espresso Beans PPU5-01": "#4c443e",
         "Sweet Molasses PPU5-20": "#4b423f"
       },
       "groups": {
         "Whites & creams": [
           "Swiss Coffee 12",
-          "Toasted Barley PPL-60",
           "Cascade Beige N240-1"
         ],
         "Taupes & tans": [
@@ -787,7 +765,6 @@
           "Jojoba N390-3",
           "Weathered Moss N380-3",
           "Dried Rosemary S350-4A",
-          "Cricket PPU9-22",
           "Milkweed Pod S380-5",
           "Truly Olive S350-6",
           "Amazon Jungle PPU9-24"
@@ -798,9 +775,7 @@
         "Browns": [
           "Ancient Root PPU4-20",
           "Chocolate Therapy N150-7",
-          "Wild Horse S-G-770",
           "Dark Truffle PPU5-19",
-          "Cordovan Leather BXC-78",
           "Espresso Beans PPU5-01",
           "Sweet Molasses PPU5-20"
         ]

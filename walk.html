@@ -43,6 +43,7 @@ canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; }
 .try input[type=color] { width: 44px; height: 30px; border: 1px solid var(--line); border-radius: 6px; padding: 0; background: none; }
 .chip { font: 600 12px var(--body); border: 1px solid var(--line); background: #fff; border-radius: 14px; padding: 4px 9px; cursor: pointer; display: inline-flex; gap: 5px; align-items: center; }
 .chip[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.cgroup { margin: 6px 0 2px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; } .cgroup > span { flex-basis: 100%; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
 .chip i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; border: 1px solid rgba(0,0,0,.2); }
 .wp { display: flex; gap: 6px; align-items: center; margin: 4px 0; flex-wrap: wrap; } .wp span { min-width: 92px; font-size: 13px; } .wp input[type=color] { width: 34px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: 6px; } .wp select { font: 13px var(--body); padding: 3px; border-radius: 6px; border: 1px solid var(--line); max-width: 160px; }
 .wpw { border-top: 1px solid var(--line); padding: 6px 0; } details.wpall { margin: 8px 0; } details.wpall summary { font-weight: 700; cursor: pointer; padding: 6px 0; }
@@ -642,11 +643,23 @@ function roomList() {
   const num = p => typeof p.wall === 'number' ? p.wall : 1000;
   return [...by.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([r, m]) => [r, [...m.values()].sort((a, b) => num(a) - num(b) || a.label.localeCompare(b.label))]);
 }
+// a material's chips as [[group, [[name, colour], ...]], ...]: catalog "groups" if it has them (leftovers under Other), else one unnamed group
+function chipGroups(F) {
+  const S = F.stains || {}, G = F.groups;
+  if (!G) return [['', Object.entries(S)]];
+  const seen = new Set(), out = Object.entries(G).map(([g, ns]) => [g, ns.filter(n => n in S).map(n => (seen.add(n), [n, S[n]]))]).filter(([, l]) => l.length);
+  const rest = Object.entries(S).filter(([n]) => !seen.has(n));
+  return rest.length ? out.concat([['Other', rest]]) : out;
+}
 // one row: colour box + the paint palette + back to the default
 function wallPaintRow(key, label, cur, state) {
-  const P = CAT.materials[CAT.walls].stains || {}, own = WP[key];
+  const own = WP[key];
   let h = `<div class="wp"><span>${esc(label)}</span><input type="color" data-wall="${esc(key)}" value="${esc(cur)}" aria-label="${esc(label)} colour"><select data-wall="${esc(key)}" aria-label="${esc(label)} paint"><option value="">${own ? 'Custom' : esc(state)}</option>`;
-  for (const [nm, c] of Object.entries(P)) h += `<option value="${esc(c)}"${own && own.toLowerCase() === c.toLowerCase() ? ' selected' : ''}>${esc(nm)}</option>`;
+  for (const [g, list] of chipGroups(CAT.materials[CAT.walls])) {
+    if (g) h += `<optgroup label="${esc(g)}">`;
+    for (const [nm, c] of list) h += `<option value="${esc(c)}"${own && own.toLowerCase() === c.toLowerCase() ? ' selected' : ''}>${esc(nm)}</option>`;
+    if (g) h += '</optgroup>';
+  }
   return h + `</select>${own ? `<button class="chip" data-wallreset="${esc(key)}">Reset</button>` : ''}</div>`;
 }
 const panelRow = (p, label) => wallPaintRow(p.key, label || p.label, faceColor(p), WP['room:' + p.room] ? 'Room colour' : accentOf(p.wall, p.side) ? 'Accent (catalog)' : 'Main wall colour');
@@ -1071,7 +1084,11 @@ function tweakHtml(k, F, tweak) {
   if (!tweak.has(k)) return '';
   const cur = liveColor(k, F);
   let h = `<div class="try">Try: <input type="color" data-key="${esc(k)}" value="${esc(cur)}" aria-label="Try a colour for ${esc(F.name)}">`;
-  for (const [n, c] of Object.entries(F.stains || {})) h += ` <button class="chip" data-key="${esc(k)}" data-color="${esc(c)}" aria-pressed="${cur.toLowerCase() === c.toLowerCase()}"><i style="background:${esc(c)}"></i>${esc(n)}</button>`;
+  for (const [g, list] of chipGroups(F)) {
+    if (g) h += `<div class="cgroup"><span class="muted">${esc(g)}</span>`;
+    for (const [n, c] of list) h += ` <button class="chip" data-key="${esc(k)}" data-color="${esc(c)}" aria-pressed="${cur.toLowerCase() === c.toLowerCase()}"><i style="background:${esc(c)}"></i>${esc(n)}</button>`;
+    if (g) h += '</div>';
+  }
   if (TRY[k]) h += ` <button class="chip" data-key="${esc(k)}" data-color="">Reset</button>`;
   if (F.granites) {
     h += `</div><div class="try granites">Granite looks: <button class="chip" data-stone="" aria-pressed="${!STONE.name}">Solid colour</button>`;

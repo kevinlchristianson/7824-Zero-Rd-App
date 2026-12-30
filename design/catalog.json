@@ -59,27 +59,56 @@
     },
     "paint": {
       "name": "Wall paint: Behr Cascade Beige N240-1",
-      "product": "Behr matches to the swatches in Kevin's 'Country Rustic' palette images (2026-12-30); the images' own names were wrong. First 11 chips = matches, the rest are the names printed on the images, at Behr's real colours.",
+      "product": "Behr colours matched to the Country Rustic palette swatches (2026-12-30), grouped by colour family. Tap a chip to try it.",
       "status": "tbd",
       "color": "#e7dbca",
       "stains": {
-        "Cascade Beige N240-1": "#e7dbca",
-        "Sturdy Brown MQ2-48": "#9b856f",
-        "Toffee Crunch 700D-5": "#9f8870",
-        "Milkweed Pod S380-5": "#95987e",
-        "Dried Rosemary S350-4A": "#a7a07e",
-        "Amazon Jungle PPU9-24": "#686747",
-        "Truly Olive S350-6": "#777250",
-        "Ancient Root PPU4-20": "#70553d",
-        "Chocolate Therapy N150-7": "#5f4940",
-        "Sweet Molasses PPU5-20": "#4b423f",
-        "Maple Glaze PPU3-16": "#a76944",
         "Swiss Coffee 12": "#f1ede0",
+        "Cascade Beige N240-1": "#e7dbca",
         "Rustic Taupe N200-4": "#a69c91",
+        "Toffee Crunch 700D-5": "#9f8870",
+        "Sturdy Brown MQ2-48": "#9b856f",
         "Jojoba N390-3": "#b0b9a6",
         "Weathered Moss N380-3": "#babbb3",
+        "Dried Rosemary S350-4A": "#a7a07e",
+        "Milkweed Pod S380-5": "#95987e",
+        "Truly Olive S350-6": "#777250",
+        "Amazon Jungle PPU9-24": "#686747",
+        "Maple Glaze PPU3-16": "#a76944",
+        "Ancient Root PPU4-20": "#70553d",
+        "Chocolate Therapy N150-7": "#5f4940",
         "Dark Truffle PPU5-19": "#594d46",
-        "Espresso Beans PPU5-01": "#4c443e"
+        "Espresso Beans PPU5-01": "#4c443e",
+        "Sweet Molasses PPU5-20": "#4b423f"
+      },
+      "groups": {
+        "Whites & creams": [
+          "Swiss Coffee 12",
+          "Cascade Beige N240-1"
+        ],
+        "Taupes & tans": [
+          "Rustic Taupe N200-4",
+          "Toffee Crunch 700D-5",
+          "Sturdy Brown MQ2-48"
+        ],
+        "Greens": [
+          "Jojoba N390-3",
+          "Weathered Moss N380-3",
+          "Dried Rosemary S350-4A",
+          "Milkweed Pod S380-5",
+          "Truly Olive S350-6",
+          "Amazon Jungle PPU9-24"
+        ],
+        "Terracotta": [
+          "Maple Glaze PPU3-16"
+        ],
+        "Browns": [
+          "Ancient Root PPU4-20",
+          "Chocolate Therapy N150-7",
+          "Dark Truffle PPU5-19",
+          "Espresso Beans PPU5-01",
+          "Sweet Molasses PPU5-20"
+        ]
       }
     },
     "ceiling": {
@@ -650,23 +679,52 @@
       "status": "tbd",
       "color": "#95987e",
       "stains": {
-        "Cascade Beige N240-1": "#e7dbca",
-        "Sturdy Brown MQ2-48": "#9b856f",
-        "Toffee Crunch 700D-5": "#9f8870",
-        "Milkweed Pod S380-5": "#95987e",
-        "Dried Rosemary S350-4A": "#a7a07e",
-        "Amazon Jungle PPU9-24": "#686747",
-        "Truly Olive S350-6": "#777250",
-        "Ancient Root PPU4-20": "#70553d",
-        "Chocolate Therapy N150-7": "#5f4940",
-        "Sweet Molasses PPU5-20": "#4b423f",
-        "Maple Glaze PPU3-16": "#a76944",
         "Swiss Coffee 12": "#f1ede0",
+        "Cascade Beige N240-1": "#e7dbca",
         "Rustic Taupe N200-4": "#a69c91",
+        "Toffee Crunch 700D-5": "#9f8870",
+        "Sturdy Brown MQ2-48": "#9b856f",
         "Jojoba N390-3": "#b0b9a6",
         "Weathered Moss N380-3": "#babbb3",
+        "Dried Rosemary S350-4A": "#a7a07e",
+        "Milkweed Pod S380-5": "#95987e",
+        "Truly Olive S350-6": "#777250",
+        "Amazon Jungle PPU9-24": "#686747",
+        "Maple Glaze PPU3-16": "#a76944",
+        "Ancient Root PPU4-20": "#70553d",
+        "Chocolate Therapy N150-7": "#5f4940",
         "Dark Truffle PPU5-19": "#594d46",
-        "Espresso Beans PPU5-01": "#4c443e"
+        "Espresso Beans PPU5-01": "#4c443e",
+        "Sweet Molasses PPU5-20": "#4b423f"
+      },
+      "groups": {
+        "Whites & creams": [
+          "Swiss Coffee 12",
+          "Cascade Beige N240-1"
+        ],
+        "Taupes & tans": [
+          "Rustic Taupe N200-4",
+          "Toffee Crunch 700D-5",
+          "Sturdy Brown MQ2-48"
+        ],
+        "Greens": [
+          "Jojoba N390-3",
+          "Weathered Moss N380-3",
+          "Dried Rosemary S350-4A",
+          "Milkweed Pod S380-5",
+          "Truly Olive S350-6",
+          "Amazon Jungle PPU9-24"
+        ],
+        "Terracotta": [
+          "Maple Glaze PPU3-16"
+        ],
+        "Browns": [
+          "Ancient Root PPU4-20",
+          "Chocolate Therapy N150-7",
+          "Dark Truffle PPU5-19",
+          "Espresso Beans PPU5-01",
+          "Sweet Molasses PPU5-20"
+        ]
       }
     },
     "accent-brown": {
@@ -675,23 +733,52 @@
       "status": "tbd",
       "color": "#70553d",
       "stains": {
-        "Cascade Beige N240-1": "#e7dbca",
-        "Sturdy Brown MQ2-48": "#9b856f",
-        "Toffee Crunch 700D-5": "#9f8870",
-        "Milkweed Pod S380-5": "#95987e",
-        "Dried Rosemary S350-4A": "#a7a07e",
-        "Amazon Jungle PPU9-24": "#686747",
-        "Truly Olive S350-6": "#777250",
-        "Ancient Root PPU4-20": "#70553d",
-        "Chocolate Therapy N150-7": "#5f4940",
-        "Sweet Molasses PPU5-20": "#4b423f",
-        "Maple Glaze PPU3-16": "#a76944",
         "Swiss Coffee 12": "#f1ede0",
+        "Cascade Beige N240-1": "#e7dbca",
         "Rustic Taupe N200-4": "#a69c91",
+        "Toffee Crunch 700D-5": "#9f8870",
+        "Sturdy Brown MQ2-48": "#9b856f",
         "Jojoba N390-3": "#b0b9a6",
         "Weathered Moss N380-3": "#babbb3",
+        "Dried Rosemary S350-4A": "#a7a07e",
+        "Milkweed Pod S380-5": "#95987e",
+        "Truly Olive S350-6": "#777250",
+        "Amazon Jungle PPU9-24": "#686747",
+        "Maple Glaze PPU3-16": "#a76944",
+        "Ancient Root PPU4-20": "#70553d",
+        "Chocolate Therapy N150-7": "#5f4940",
         "Dark Truffle PPU5-19": "#594d46",
-        "Espresso Beans PPU5-01": "#4c443e"
+        "Espresso Beans PPU5-01": "#4c443e",
+        "Sweet Molasses PPU5-20": "#4b423f"
+      },
+      "groups": {
+        "Whites & creams": [
+          "Swiss Coffee 12",
+          "Cascade Beige N240-1"
+        ],
+        "Taupes & tans": [
+          "Rustic Taupe N200-4",
+          "Toffee Crunch 700D-5",
+          "Sturdy Brown MQ2-48"
+        ],
+        "Greens": [
+          "Jojoba N390-3",
+          "Weathered Moss N380-3",
+          "Dried Rosemary S350-4A",
+          "Milkweed Pod S380-5",
+          "Truly Olive S350-6",
+          "Amazon Jungle PPU9-24"
+        ],
+        "Terracotta": [
+          "Maple Glaze PPU3-16"
+        ],
+        "Browns": [
+          "Ancient Root PPU4-20",
+          "Chocolate Therapy N150-7",
+          "Dark Truffle PPU5-19",
+          "Espresso Beans PPU5-01",
+          "Sweet Molasses PPU5-20"
+        ]
       }
     }
   },

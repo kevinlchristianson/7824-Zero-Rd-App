@@ -82,6 +82,24 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { OutputShader } from 'three/addons/shaders/OutputShader.js';
+// True-colour tone mapping: Khronos PBR Neutral minus its dark toe (three r160 has no NeutralToneMapping, so it rides in as the custom
+// tone map). Unlike ACES it is linear below the highlight roll-off, keeping hue and saturation, so a wall lit at about unit light shows the paint chip's own sRGB colour.
+THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(
+  'vec3 CustomToneMapping( vec3 color ) { return color; }',
+  `vec3 CustomToneMapping( vec3 color ) {
+    const float startCompression = 0.8 - 0.04; const float desaturation = 0.15;
+    color *= toneMappingExposure;
+    float peak = max( color.r, max( color.g, color.b ) );
+    if ( peak < startCompression ) return color;
+    float d = 1. - startCompression;
+    float newPeak = 1. - d * d / ( peak + d - startCompression );
+    color *= newPeak / peak;
+    float g = 1. - 1. / ( desaturation * ( peak - newPeak ) + 1. );
+    return mix( color, vec3( newPeak ), g );
+  }`);
+OutputShader.fragmentShader = OutputShader.fragmentShader.replace('#elif defined( AGX_TONE_MAPPING )',
+  '#elif defined( CUSTOM_TONE_MAPPING )\n\t\t\t\tgl_FragColor.rgb = CustomToneMapping( gl_FragColor.rgb );\n\t\t\t#elif defined( AGX_TONE_MAPPING )');
 const $ = id => document.getElementById(id);
 const status = t => { $('status').textContent = t; $('status').hidden = !t; };
 
@@ -109,11 +127,12 @@ function extract(html) {
 }
 
 // ---------------------------------------------------------------- renderer
+const EXPOSURE = 1.95, DAY_HEMI = 0.55, DAY_SUN = 3.2, CEIL_GLOW = 0.08;   // daylight tuned so painted walls read at their chip colour
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.9;
+renderer.toneMapping = THREE.CustomToneMapping; renderer.toneMappingExposure = EXPOSURE;
 document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xcfdde8);
@@ -129,7 +148,9 @@ const ao = new GTAOPass(scene, camera, innerWidth, innerHeight);
 ao.updateGtaoMaterial({ radius: 1.6, distanceExponent: 1.5, thickness: 1.5, scale: 1.25, samples: 16 });
 ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 5, rings: 2, samples: 12 });
 ao.blendIntensity = 1.0;
-composer.addPass(ao); composer.addPass(new OutputPass());
+const outPass = new OutputPass(), outRender = outPass.render.bind(outPass);
+outPass.render = (...a) => { outRender(...a); const m = outPass.material; if (renderer.toneMapping === THREE.CustomToneMapping && !('CUSTOM_TONE_MAPPING' in m.defines)) { m.defines.CUSTOM_TONE_MAPPING = ''; m.needsUpdate = true; } };
+composer.addPass(ao); composer.addPass(outPass);
 let hq = localStorage.getItem('zr-walk-hq') !== '0';
 function setHQ(on, save) { hq = on; $('hq').setAttribute('aria-pressed', String(on)); if (save) localStorage.setItem('zr-walk-hq', on ? '1' : '0'); resize(); }
 $('hq').addEventListener('click', () => setHQ(!hq, true));
@@ -143,8 +164,9 @@ function resize() {
 }
 addEventListener('resize', resize);
 
-const hemi = new THREE.HemisphereLight(0xfff6ea, 0xd6c6ae, 0.55); scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xfff0d8, 3.2); sun.position.set(-60, 70, 40); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+// neutral daylight (no warm tint) so paint reads true; the evening Lights mode adds warm can lights
+const hemi = new THREE.HemisphereLight(0xffffff, 0xe9e5de, DAY_HEMI); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfffaf2, DAY_SUN); sun.position.set(-60, 70, 40); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -50, right: 50, top: 50, bottom: -50, near: 10, far: 250 }); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.04; scene.add(sun);
 
 // ---------------------------------------------------------------- finish textures (drawn, so nothing to download)
@@ -678,7 +700,8 @@ function buildFloors(mf) {
 }
 function buildCeiling(F) {
   const { X0, Y0, BX, BY, CEIL_H } = api;
-  const m = new THREE.MeshStandardMaterial({ color: liveColor(CAT.ceiling, F), roughness: 0.95, emissive: 0xffffff, emissiveIntensity: 0.18 }); LIVE[CAT.ceiling] = [m];
+  const m = new THREE.MeshStandardMaterial({ color: liveColor(CAT.ceiling, F), roughness: 0.95, emissiveIntensity: CEIL_GLOW }); LIVE[CAT.ceiling] = [m];
+  m.emissive = m.color;   // shared Color: the ceiling's fill glow is its own paint colour, so chip changes carry through
   const q = quad(X0, BX, Y0, BY, CEIL_H, m, null, 'ns', true);
   q.castShadow = true; q.receiveShadow = false; q.userData = finishData(F, 'ceiling'); pickables.push(q); G.floor.add(q);
 }
@@ -857,7 +880,7 @@ function buildFixtures() {
 }
 function setLights(on) {
   lightsOn = on; localStorage.setItem('zr-walk-lights', on ? '1' : '0'); $('lights').setAttribute('aria-pressed', String(on));
-  sun.intensity = on ? 0.25 : 3.2; hemi.intensity = on ? 0.18 : 0.55;
+  sun.intensity = on ? 0.25 : DAY_SUN; hemi.intensity = on ? 0.18 : DAY_HEMI;
   scene.background.set(on ? 0x27313d : 0xcfdde8);
   lensMat.emissiveIntensity = on ? 2.2 : 0;
   placeLights();

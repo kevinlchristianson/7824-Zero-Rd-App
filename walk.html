@@ -345,11 +345,12 @@ const graniteThumb = (name, spec) => thumbs[name] || (thumbs[name] = graniteCanv
 const SHARE = { conn: null, state: 'Connecting…', applying: false, timer: 0, ready: false };
 function shareSoon() {
   if (SHARE.applying) return;
-  clearTimeout(SHARE.timer); SHARE.timer = setTimeout(shareNow, 700);
+  clearTimeout(SHARE.timer); SHARE.dirty = true; SHARE.timer = setTimeout(shareNow, 700);   // dirty: a pick not yet sent, which an incoming copy must not undo
   shareState(SHARE.conn && SHARE.ready ? 'Saving…' : SHARE.state);
 }
 async function shareNow() {
   const c = SHARE.conn; if (!c || !SHARE.ready) return;
+  SHARE.dirty = false;
   try {
     await c.F.setDoc(c.ref, { colors: { ...TRY }, stone: STONE.name || '', walls: { ...WP, _floors: JSON.stringify(FLOORSWAP), _tiles: JSON.stringify(TZ) }, uid: c.uid, at: c.F.serverTimestamp() });
     shareState('Saved for every device');
@@ -393,6 +394,7 @@ function startSharing() {
         return;
       }
       if (snap.metadata.hasPendingWrites) return;                       // our own save echoing back
+      if (SHARE.dirty) { if (first) { clearTimeout(SHARE.timer); shareNow(); } return; }                                          // a newer pick of ours is about to go up: it wins (Kevin 2026-12-31: a second colour pick 'didn't change')
       applyShared(snap.data()); if (first || SHARE.state === 'Connecting…') shareState('Saved for every device');
     }, e => { console.warn(e); shareState(/permission/i.test(e.message) ? 'Saved on this device only: the database rules need publishing (see firestore.rules)' : 'Saved on this device only: ' + e.message); });
   }).catch(e => { console.warn(e); shareState('Saved on this device only (offline)'); });

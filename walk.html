@@ -769,6 +769,8 @@ const runOf = F => F.image ? (F.imageRun || 'ew') : F.run;
 // floor choices: a floor material can list "options" (other catalog floors) to try in its place, saved on this device
 const FLOORSWAP = JSON.parse(localStorage.getItem('zr-walk-floors') || '{}');   // listed key -> option key
 const floorOf = key => (FLOORSWAP[key] && CAT.materials[FLOORSWAP[key]]) ? FLOORSWAP[key] : key;
+// one room's floor: its own pick ("room:<name>", the bathrooms) wins over the pick for its material everywhere
+const roomFloorOf = (nm, key) => { const o = FLOORSWAP['room:' + nm]; return o && CAT.materials[o] ? o : floorOf(key); };
 let FLOORG = null, floorMf = null;
 function setFloor(key, opt) {
   if (opt) FLOORSWAP[key] = opt; else delete FLOORSWAP[key];
@@ -778,10 +780,11 @@ function setFloor(key, opt) {
 }
 function buildFloors(mf0) {
   const { X0, Y0, BX, BY, F } = api, st = SET.shell.core.stair;
-  floorMf = mf0; const mf = k => mf0(floorOf(k));
+  floorMf = mf0; const mf = k => mf0(floorOf(k)), rmf = (nm, k) => mf0(roomFloorOf(nm, k));
   FLOORG = new THREE.Group(); G.floor.add(FLOORG);
   const mats = {};
-  const matOf = key => mats[floorOf(key)] || (mats[floorOf(key)] = finishMaterial(mf(key), { polygonOffset: true, polygonOffsetFactor: -1 - Object.keys(mats).length, polygonOffsetUnits: -1 }));
+  const matR = r => mats[r] || (mats[r] = finishMaterial(mf0(r), { polygonOffset: true, polygonOffsetFactor: -1 - Object.keys(mats).length, polygonOffsetUnits: -1 }));
+  const matOf = key => matR(floorOf(key));
   const floorKey = CAT.floors['*'] || 'lvp';
   const IX0 = X0 + F, IX1 = BX - F, IY0 = Y0 + F, IY1 = BY - F;
   for (const [x1, x2, y1, y2] of [[IX0, st[0], IY0, IY1], [st[1], IX1, IY0, IY1], [st[0], st[1], IY0, st[2]], [st[0], st[1], st[3], IY1]]) {
@@ -800,19 +803,20 @@ function buildFloors(mf0) {
   for (const r of CAT.floorRects || []) list.push([...r.rect, r.material, r.note || '']);
   list.sort((p, q) => (q[1] - q[0]) * (q[3] - q[2]) - (p[1] - p[0]) * (p[3] - p[2]));
   for (const [x1, x2, y1, y2, key, nm] of list) {
-    const m = matOf(key), q = quad(x1, x2, y1, y2, 0.012, m, m.userData.tile, runOf(mf(key)));   // 1/8" over the base floor: no flicker on phones
-    q.receiveShadow = true; q.userData = finishData(mf(key), nm + ' floor'); pickables.push(q); FLOORG.add(q);
+    const m = matR(roomFloorOf(nm, key)), q = quad(x1, x2, y1, y2, 0.012, m, m.userData.tile, runOf(rmf(nm, key)));   // 1/8" over the base floor: no flicker on phones
+    q.receiveShadow = true; q.userData = finishData(rmf(nm, key), nm + ' floor'); pickables.push(q); FLOORG.add(q);
   }
 }
 // ---------------------------------------------------------------- bath tile (Kevin 2026-12-30): the floors, the master shower bench in the
 // floor tile, and the walls listed in CAT.tileZones: the master bath's west wall and its north wall from W20 to a set
 // distance past the bench, and in the Jack & Jill and suite baths only the walls inside the showers. Each zone is found
 // by casting from a point in the room to the wall face, then along the face to the walls at its ends (capped by lo/hi).
-const TZ = JSON.parse(localStorage.getItem('zr-walk-tilezones') || '{}');   // { tile: wall tile key ('' = same as floor), extraIn }
+const TZ = JSON.parse(localStorage.getItem('zr-walk-tilezones') || '{}');   // { tiles: { room: wall tile key }, extraIn } (missing = same as that room's floor)
 let TZG = null, TZCLIP = null, BASES = [], TZW = [];
 const tzExtra = () => TZ.extraIn ?? CAT.tileZones?.extraIn ?? 12;
-const bathFloorKey = () => floorOf(CAT.tileZones?.floor || 'bath-tile');
-const wallTileKey = () => (TZ.tile && CAT.materials[TZ.tile]) ? TZ.tile : bathFloorKey();
+const bathFloorKey = (room = 'M Bath') => roomFloorOf(room, CAT.floors[room] || CAT.tileZones?.floor || 'bath-tile');
+const wallTileKey = room => { const t = (TZ.tiles || {})[room] ?? TZ.tile; return t && CAT.materials[t] ? t : bathFloorKey(room); };
+const tileRooms = () => [...new Set((CAT.tileZones?.zones || []).map(z => z.room))];
 const PLAN_DIR = { n: [-1, 0], s: [1, 0], w: [0, -1], e: [0, 1] };
 function setTileZones(patch) {
   Object.assign(TZ, patch); localStorage.setItem('zr-walk-tilezones', JSON.stringify(TZ)); buildTileZones();
@@ -830,7 +834,7 @@ function buildTileZones() {
   const W = (z, x) => api.M(z, x);
   // the shower pad sits in the floor tile (curbless, recessed in the build), with the linear drain on the bench side;
   // the bench is boxed in the floor tile
-  const fk = bathFloorKey(), fm = wpMat('tile:' + fk), bb = new THREE.Box3();
+  const fk = bathFloorKey(CAT.tileZones.benchRoom || 'M Bath'), fm = wpMat('tile:' + fk), bb = new THREE.Box3();
   for (const m of G.furn.children) {
     const t = m.userData.text || '';
     if (/^Curbless shower pad/.test(t) || /^Shower bench/.test(t)) {
@@ -849,11 +853,11 @@ function buildTileZones() {
     d.userData = { kind: 'fixture', text: 'Linear drain, stainless, bench side of the curbless shower' }; pickables.push(d); TZG.add(d);
   }
   // walls
-  const wm = wpMat('tile:' + wallTileKey()), WF = CAT.materials[wallTileKey()];
   const targets = [...G.walls.children, ...G.shell.children].filter(m => m.isMesh && !m.material.transparent);
   const rc = new THREE.Raycaster(), H = 4, top = api.CEIL_H;
   const cast = (o, d) => { rc.set(o, d); rc.far = 60; const h = rc.intersectObjects(targets, false)[0]; return h ? h.distance : null; };
   for (const z of Z.zones || []) {
+    const wk = wallTileKey(z.room), wm = wpMat('tile:' + wk), WF = CAT.materials[wk];
     const [px, py] = z.at, [dx, dy] = PLAN_DIR[z.dir], P0 = W(px, py), P1 = W(px + dx, py + dy);
     const D = new THREE.Vector3(P1.x - P0.x, 0, P1.z - P0.z).normalize(), O = new THREE.Vector3(P0.x, H, P0.z);
     const dist = cast(O, D); if (dist == null) continue;
@@ -905,11 +909,28 @@ function clipBase() {
 }
 function tileZoneHtml() {
   const Z = CAT.tileZones; if (!Z) return '';
-  const cur = TZ.tile && CAT.materials[TZ.tile] ? TZ.tile : '', FF = CAT.materials[bathFloorKey()];
-  let h = `<h4>Bath wall tile</h4><p class="muted">${esc(Z.note || '')}</p><div class="try">Tile: <button class="chip" data-wtile="" aria-pressed="${!cur}"><i style="${swatch(FF)};background-size:cover"></i>Same as the floor</button>`;
-  for (const k of CAT.wallTiles || []) if (CAT.materials[k]) h += ` <button class="chip" data-wtile="${esc(k)}" aria-pressed="${cur === k}"><i style="${swatch(CAT.materials[k])};background-size:cover"></i>${esc(CAT.materials[k].name)}</button>`;
-  const max = Z.extraMaxIn ?? 29, v = tzExtra();
-  return h + `</div><div class="try">Master bath north wall, tile past the bench: <b id="tzval">${v}"</b><br><input type="range" min="0" max="${max}" step="1" value="${v}" data-tzextra aria-label="Tile past the bench, inches" style="width:100%"></div>`;
+  const chip = (attr, room, val, F, label, on) => ` <button class="chip" ${attr}="${esc(val)}" data-room="${esc(room)}" aria-pressed="${on}"><i style="${swatch(F)};background-size:cover"></i>${esc(label)}</button>`;
+  let h = `<h4>Bath tile by room</h4><p class="muted">${esc(Z.note || '')} Pick the floor and wall tile for each bathroom; saved on this device.</p>`;
+  for (const room of tileRooms()) {
+    const base = CAT.floors[room] || Z.floor || 'bath-tile', B = CAT.materials[base]; if (!B) continue;
+    const own = FLOORSWAP['room:' + room], fcur = own && CAT.materials[own] ? own : '';
+    h += `<details class="wpall"${openTileRooms.has(room) ? ' open' : ''} data-troom="${esc(room)}"><summary>${esc(room)} <span class="muted">floor ${esc(CAT.materials[bathFloorKey(room)].name)}</span></summary><div class="try">Floor:`;
+    h += chip('data-rfloor', room, '', CAT.materials[floorOf(base)], own ? 'Default' : `Default (${CAT.materials[floorOf(base)].name})`, !fcur);
+    for (const o of [base, ...(B.options || [])]) if (CAT.materials[o] && o !== floorOf(base)) h += chip('data-rfloor', room, o, CAT.materials[o], CAT.materials[o].name, fcur === o);
+    const wt = (TZ.tiles || {})[room] ?? TZ.tile, wcur = wt && CAT.materials[wt] ? wt : '';
+    h += `</div><div class="try">Walls:` + chip('data-wtile', room, '', CAT.materials[bathFloorKey(room)], 'Same as the floor', !wcur);
+    for (const k of CAT.wallTiles || []) if (CAT.materials[k]) h += chip('data-wtile', room, k, CAT.materials[k], CAT.materials[k].name, wcur === k);
+    h += '</div>';
+    if (Z.zones.some(z => z.room === room && z.extra)) { const max = Z.extraMaxIn ?? 29, v = tzExtra(); h += `<div class="try">North wall, tile past the bench: <b id="tzval">${v}"</b><br><input type="range" min="0" max="${max}" step="1" value="${v}" data-tzextra aria-label="Tile past the bench, inches" style="width:100%"></div>`; }
+    h += '</details>';
+  }
+  return h;
+}
+const openTileRooms = new Set();
+const keepScroll = () => { const y = $('panelbody').scrollTop; $('finbtn').click(); $('panelbody').scrollTop = y; };
+function setRoomFloor(room, opt) {
+  if (opt) FLOORSWAP['room:' + room] = opt; else delete FLOORSWAP['room:' + room];
+  setFloor('__none__', null);   // saves and rebuilds the floors, bench and wall tile
 }
 function buildCeiling(F) {
   const { X0, Y0, BX, BY, CEIL_H } = api;
@@ -1322,7 +1343,7 @@ $('panelbody').addEventListener('input', e => { if (e.target.dataset.tzextra !==
 $('cardbody').addEventListener('change', e => { if (e.target.tagName === 'SELECT') wallInput(e, () => showCard(lastCard)); });
 $('cardbody').addEventListener('input', e => { if (e.target.dataset.wall && e.target.tagName !== 'SELECT') wallInput(e, () => {}); });
 $('cardbody').addEventListener('click', e => { if (e.target.closest('[data-wallreset]')) wallInput(e, () => showCard(lastCard)); });
-$('panelbody').addEventListener('click', e => { if (e.target.closest('[data-wallreset]')) { wallInput(e, rerenderPanel); return; } const b = e.target.closest('.chip'); if (!b) return; if (b.dataset.floor !== undefined) { setFloor(b.dataset.floor, b.dataset.opt || null); $('finbtn').click(); return; } if (b.dataset.wtile !== undefined) { setTileZones({ tile: b.dataset.wtile }); $('finbtn').click(); return; } if (b.dataset.stone !== undefined) { setStone(b.dataset.stone); $('finbtn').click(); return; } applyTry(b.dataset.key, b.dataset.color || null); $('finbtn').click(); });
+$('panelbody').addEventListener('click', e => { if (e.target.closest('[data-wallreset]')) { wallInput(e, rerenderPanel); return; } const b = e.target.closest('.chip'); if (!b) return; if (b.dataset.floor !== undefined) { setFloor(b.dataset.floor, b.dataset.opt || null); $('finbtn').click(); return; } if (b.dataset.wtile !== undefined) { const t = { ...(TZ.tiles || {}) }; if (b.dataset.wtile) t[b.dataset.room] = b.dataset.wtile; else t[b.dataset.room] = ''; openTileRooms.add(b.dataset.room); setTileZones({ tiles: t }); keepScroll(); return; } if (b.dataset.rfloor !== undefined) { openTileRooms.add(b.dataset.room); setRoomFloor(b.dataset.room, b.dataset.rfloor || null); keepScroll(); return; } if (b.dataset.stone !== undefined) { setStone(b.dataset.stone); $('finbtn').click(); return; } applyTry(b.dataset.key, b.dataset.color || null); $('finbtn').click(); });
 
 // ---------------------------------------------------------------- the plan map: where you are, tap to jump
 const map = $('map'), mctx = map.getContext('2d');

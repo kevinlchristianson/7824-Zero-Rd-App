@@ -585,7 +585,7 @@ const parentOf = room => (CAT.roomParent || {})[room];
 const roomPaint = room => WP['room:' + room] || (parentOf(room) && WP['room:' + parentOf(room)]);
 // a face is named for the room wall it is: a face looking east is the room's west wall
 const ROOM_WALL = { east: 'West wall', west: 'East wall', south: 'North wall', north: 'South wall' };
-const roomWall = p => ROOM_WALL[p.side] || p.label;
+const roomWall = p => (CAT.faceWall || {})[`${p.wall}:${p.side}`] || ROOM_WALL[p.side] || p.label;   // a short jog can belong to the wall it steps
 function faceColor(p) {
   if (WP[p.key]) return valueColor(WP[p.key]);
   if (roomPaint(p.room)) return valueColor(roomPaint(p.room));
@@ -1350,7 +1350,7 @@ function showCard(d) {
   else if (d.kind === 'item') { const I = d.item; h = `<h3>${esc(I.name)} ${tagOf(I.status || 'chosen')}</h3><p>${esc(I.product || '')}${I.price ? ' · $' + esc(I.price) : ''}</p>${I.link ? `<p><a href="${esc(I.link)}" target="_blank" rel="noopener">Product page</a></p>` : ''}`; }
   else if (d.kind === 'paint') {
     const p = d.panel;
-    h = `<h3>${esc(p.room)}: ${esc(roomWall(p))} (${typeof p.wall === 'number' ? 'W' + p.wall : 'exterior'})</h3>` + panelRow(p, 'This wall') + roomRow(p.room).replace('All walls', `All of ${esc(p.room)}`) + `<p class="muted">${esc(d.text || '')}</p>`;
+    h = `<h3>${esc(p.room)}: ${esc(roomWall(p))} (${typeof p.wall === 'number' ? 'W' + p.wall : 'exterior'})</h3>` + (() => { const grp = PANELS.filter(q => q.room === p.room && roomWall(q) === roomWall(p)); return grp.length > 1 ? groupRow('This wall', grp) : panelRow(p, 'This wall'); })() + roomRow(p.room).replace('All walls', `All of ${esc(p.room)}`) + `<p class="muted">${esc(d.text || '')}</p>`;
   }
   else h = `<p>${esc(d.text || 'Part of the model')}</p>`;
   $('cardbody').innerHTML = h; $('card').hidden = false;

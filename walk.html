@@ -628,10 +628,14 @@ function buildRooms() {
   }
   // two hallways: name them by where they are
   const halls = labels.filter(l => l.name === 'Hallway'); if (halls.length > 1) for (const h of halls) h.name = 'Hallway ' + (h.px > (X0 + BX) / 2 ? '(south)' : '(north)');
+  // an open plan holds several labels: each spot belongs to the label you can WALK to first (not the nearest through a wall),
+  // so the kitchen side of W16 stays kitchen even though the hall label is closer through the wall
+  const owner = new Int32Array(NX * NY).fill(-1), q = [];
+  labels.forEach((l, k) => { const c = cell(l.px, l.py); if (owner[c] < 0) { owner[c] = k; q.push(c); } });
+  for (let h = 0; h < q.length; h++) { const c = q[h], i = Math.floor(c / NY), j = c % NY; for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= NX || jj >= NY) continue; const r = ii * NY + jj; if (grid[r] > 0 && owner[r] < 0) { owner[r] = owner[c]; q.push(r); } } }
   ROOMS = { at(px, py) {
     const c = cell(px, py); if (c < 0 || grid[c] <= 0) return null;
-    let best = null, bd = 1e9; for (const l of labels) if (l.region === grid[c]) { const d = (l.px - px) ** 2 + (l.py - py) ** 2; if (d < bd) { bd = d; best = l.name; } }
-    return best || 'Unlabeled closet';
+    return owner[c] >= 0 ? labels[owner[c]].name : 'Unlabeled closet';
   } };
 }
 function buildPaintPanels(paint) {
@@ -657,7 +661,7 @@ function buildPaintPanels(paint) {
       const a0 = thinX ? B.min.z : B.min.x, a1 = thinX ? B.max.z : B.max.x, step = 0.25, runs = [];
       for (let u = a0; u < a1 - 1e-6; u += step) {
         const v = Math.min(u + step, a1), um = (u + v) / 2, off = plane + dir * 0.35;
-        const [x, z] = thinX ? [off, um] : [um, off], room = ROOMS.at(z + cz, x + cx);
+        const [x, z] = thinX ? [off, um] : [um, off], at = ROOMS.at(z + cz, x + cx), room = at && ((CAT.faceRoom || {})[`${wall}:${side}`] || at);
         const last = runs[runs.length - 1];
         if (room && last && last.room === room && Math.abs(last.b - u) < 1e-6) last.b = v; else if (room) runs.push({ room, a: u, b: v });
       }

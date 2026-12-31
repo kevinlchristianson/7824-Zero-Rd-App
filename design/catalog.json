@@ -1001,6 +1001,7 @@
     "Closet 3": "Bedroom 3",
     "Closet 4": "Bedroom 4"
   },
+  "faceRoom": { "note": "Whole wall face kept in one room, plan wall:side (side = the way the face looks). W16 north face is the kitchen cabinet wall (Kevin 2026-12-31).", "16:north": "Kitchen" },
   "noCasing": [
     6,
     7,

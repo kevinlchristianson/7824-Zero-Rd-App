@@ -137,7 +137,7 @@ renderer.toneMapping = THREE.CustomToneMapping; renderer.toneMappingExposure = E
 document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xcfdde8);
-const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 600);
+const camera = new THREE.PerspectiveCamera(70, 1, 0.2, 600);   // near 0.2 ft (not 0.1) doubles depth precision, so paint panels don't flicker against their walls
 camera.rotation.order = 'YXZ';
 // soft image-based light (a neutral room) for fill and reflections, plus ambient occlusion so corners and contact
 // points darken the way they do in a real room
@@ -161,7 +161,9 @@ function resize() {
   const w = innerWidth, h = innerHeight;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, hq ? 1.5 : 2));
   renderer.setSize(w, h, false); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h);
-  camera.aspect = w / h; baseFov = w < h ? 80 : 65; applyZoom();
+  camera.aspect = w / h;
+  // portrait phones: hold about 70 deg across (an 80 deg vertical was only ~42 deg across), capped so the top and bottom don't stretch
+  baseFov = w < h ? Math.min(105, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(35)) * h / w))) : 65; applyZoom();
 }
 addEventListener('resize', resize);
 
@@ -519,7 +521,7 @@ function buildAppliances() {
 const WP = JSON.parse(localStorage.getItem('zr-walk-wallpaint') || '{}');   // key -> "#rrggbb"; also "room:<name>"
 const wallNo = m => +((m.userData.text || '').match(/^Wall (\d+):/) || [])[1] || 0;
 let PAINT = null;
-const PANELS = [];                                                         // { mesh, key, wall, side, room, label }
+const PANELS = [], ENDS = [], BOXES = [];   // BOXES: wall boxes under the panels, given matching per-face paint   // ENDS: the fillers at bullnose wall ends, painted like the faces beside them                                                         // { mesh, key, wall, side, room, label }
 const wpMats = {};
 function wpMat(hex) { return wpMats[hex] || (wpMats[hex] = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.92, envMapIntensity: 0.4 })); }
 function accentOf(n, side) { return (CAT.accentWalls || []).find(a => String(a.wall) === String(n) && (a.side === side || a.side === 'both')); }
@@ -576,7 +578,9 @@ function buildPaintPanels(paint) {
   const grp = new THREE.Group(); scene.add(grp);
   const cx = (api.Y0 + api.BY) / 2, cz = (api.X0 + api.BX) / 2, bb = new THREE.Box3();
   const faces = [];
-  for (const m of G.walls.children) { const n = wallNo(m); if (n && m.geometry.parameters?.width !== undefined) { bb.setFromObject(m); const thinX = bb.max.x - bb.min.x < bb.max.z - bb.min.z; faces.push([m, bb.clone(), n, thinX ? [['east', 1], ['west', -1]] : [['south', 1], ['north', -1]], thinX]); } }
+  for (const m of G.walls.children) { const n = wallNo(m); if (n && m.geometry.parameters?.width !== undefined) { bb.setFromObject(m); const thinX = bb.max.x - bb.min.x < bb.max.z - bb.min.z;
+    if ((thinX ? bb.max.z - bb.min.z : bb.max.x - bb.min.x) < 0.1) { ENDS.push({ m, n, c: bb.getCenter(new THREE.Vector3()) }); continue; }   // the 3/4" filler at a bullnose end: no panels, it is the wall's end
+    faces.push([m, bb.clone(), n, thinX ? [['east', 1], ['west', -1]] : [['south', 1], ['north', -1]], thinX]); } }
   for (const m of G.shell.children) {
     if (m.material !== paint || !m.geometry.parameters) continue; bb.setFromObject(m);
     const thinX = bb.max.x - bb.min.x < bb.max.z - bb.min.z, mid = thinX ? (bb.min.x + bb.max.x) / 2 : (bb.min.z + bb.max.z) / 2;
@@ -586,6 +590,7 @@ function buildPaintPanels(paint) {
   }
   for (const [m, B, wall, sides, thinX] of faces) {
     const y0 = B.min.y, y1 = B.max.y; if (y1 - y0 < 0.05) continue;
+    const BOX = typeof wall === 'number' ? { m, thinX, by: { 1: [], '-1': [] } } : null; if (BOX) BOXES.push(BOX);
     for (const [side, dir] of sides) {
       const plane = thinX ? (dir > 0 ? B.max.x : B.min.x) : (dir > 0 ? B.max.z : B.min.z);
       const a0 = thinX ? B.min.z : B.min.x, a1 = thinX ? B.max.z : B.max.x, step = 0.25, runs = [];
@@ -604,11 +609,29 @@ function buildPaintPanels(paint) {
         else { mesh.position.set(c, (y0 + y1) / 2, p); mesh.rotation.y = dir > 0 ? 0 : Math.PI; }
         mesh.receiveShadow = true;
         const label = typeof wall === 'number' ? `Wall ${wall}, ${side} face` : `Exterior ${wall.slice(4)} wall`;
-        const P = { mesh, key, wall, side, room: r.room, label };
+        const P = { mesh, key, wall, side, room: r.room, label, thinX, plane, a: r.a, b: r.b, tubes: [] };
         mesh.userData = { kind: 'paint', panel: P, text: m.userData.text };
-        PANELS.push(P); pickables.push(mesh); grp.add(mesh);
+        PANELS.push(P); pickables.push(mesh); grp.add(mesh); if (BOX) BOX.by[dir].push(P);
       }
     }
+  }
+  // bullnose rounds (vertical tubes at outside corners) take the paint of the face they finish, not the main wall
+  // colour; they skip shadows, which on a 3/4" round only made a flickering saw-tooth
+  const v = new THREE.Vector3();
+  for (const m of G.walls.children) {
+    if (m.geometry.type !== 'CylinderGeometry') continue;
+    m.receiveShadow = false; m.castShadow = false;
+    const n = wallNo(m); if (!n) continue; m.getWorldPosition(v);
+    let best = null, bd = 1e9;
+    for (const P of PANELS) {
+      if (P.wall !== n) continue;
+      const [u, w] = P.thinX ? [v.z, v.x] : [v.x, v.z], out = Math.max(0, P.a - u, u - P.b), d = out * out + (w - P.plane) ** 2;
+      if (d < bd) { bd = d; best = P; }
+    }
+    if (best && bd < 0.25) { best.tubes.push(m); m.userData = { ...m.userData, kind: 'paint', panel: best }; }
+  }
+  for (const E of ENDS) {
+    const v = E.c; E.near = PANELS.filter(P => P.wall === E.n).map(P => { const [u, w] = P.thinX ? [v.z, v.x] : [v.x, v.z]; return [Math.max(0, P.a - u, u - P.b) ** 2 + (w - P.plane) ** 2, P]; }).filter(([d]) => d < 0.5).map(([, P]) => P);
   }
 }
 function migrateWallPaint() {
@@ -628,7 +651,17 @@ function paintAccents(mf, paint) {
   for (const p of PANELS) {
     const own = WP[p.key] || WP['room:' + p.room], a = accentOf(p.wall, p.side);
     p.mesh.material = own ? wpMat(own) : a ? PAINT.acc[a.paint] : PAINT.main;
+    for (const t of p.tubes) t.material = p.mesh.material;
   }
+  // the wall boxes under the panels get the same paint face by face (BoxGeometry faces: +x -x +y -y +z -z), so a hairline
+  // between panels, or a square wall end at a door or corner, shows the right colour instead of the main wall paint
+  for (const B of BOXES) {
+    const side = d => { const l = B.by[d]; return l.length ? l.reduce((x, y) => (y.b - y.a > x.b - x.a ? y : x)).mesh.material : PAINT.main; };
+    const pos = side(1), neg = side(-1), end = pos !== PAINT.main ? pos : neg;
+    B.m.material = B.thinX ? [pos, neg, PAINT.main, PAINT.main, end, end] : [end, end, PAINT.main, PAINT.main, pos, neg];
+  }
+  // a wall end wraps the accent if either face beside it has one (drywall corners get painted around)
+  for (const E of ENDS) { const P = E.near.find(P => P.mesh.material !== PAINT.main) || E.near[0]; if (P) E.m.material = P.mesh.material; }
 }
 function setWallPaint(key, hex) {
   if (hex) WP[key] = hex; else delete WP[key];

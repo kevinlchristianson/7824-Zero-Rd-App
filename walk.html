@@ -617,7 +617,8 @@ function buildRooms() {
   }
   for (const r of [SET.shell.core.stair, SET.shell.core.elevator]) solid(r[0], r[1], r[2], r[3]);
   let n = 0; const labels = [];
-  for (const [px, py, t, sz] of SET.plan.labels) {
+  for (let [px, py, t, sz] of SET.plan.labels) {
+    if ((CAT.labelAt || {})[t]) [px, py] = CAT.labelAt[t];                   // a label drawn outside its room on the plan
     if (!ROOM_RE.test(t) || t.length > 22 || sz < 7.5 || /^\d+$|×/.test(t)) continue;
     const c = cell(px, py); if (c < 0) continue;
     if (grid[c] === 0) {                                                   // flood a new region from this label
@@ -630,9 +631,16 @@ function buildRooms() {
   const halls = labels.filter(l => l.name === 'Hallway'); if (halls.length > 1) for (const h of halls) h.name = 'Hallway ' + (h.px > (X0 + BX) / 2 ? '(south)' : '(north)');
   // an open plan holds several labels: each spot belongs to the label you can WALK to first (not the nearest through a wall),
   // so the kitchen side of W16 stays kitchen even though the hall label is closer through the wall
-  const owner = new Int32Array(NX * NY).fill(-1), q = [];
-  labels.forEach((l, k) => { const c = cell(l.px, l.py); if (owner[c] < 0) { owner[c] = k; q.push(c); } });
-  for (let h = 0; h < q.length; h++) { const c = q[h], i = Math.floor(c / NY), j = c % NY; for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= NX || jj >= NY) continue; const r = ii * NY + jj; if (grid[r] > 0 && owner[r] < 0) { owner[r] = owner[c]; q.push(r); } } }
+  // a label inside one of the plan's drawn room boxes (halls, landing, closets: anything but the open living area) owns that box and stays in it
+  const owner = new Int32Array(NX * NY).fill(-1), q = [], box = [];
+  labels.forEach((l, k) => {
+    const r = SET.plan.rooms.filter(r => r[4] !== 'live' && l.px >= r[0] && l.px <= r[1] && l.py >= r[2] && l.py <= r[3]).sort((a, b) => (a[1] - a[0]) * (a[3] - a[2]) - (b[1] - b[0]) * (b[3] - b[2]))[0];
+    box[k] = r && [r[0] - 0.4, r[1] + 0.4, r[2] - 0.4, r[3] + 0.4];
+    const c = cell(l.px, l.py); if (owner[c] < 0) { owner[c] = k; q.push(c); }
+    if (r) for (let i = Math.max(0, Math.floor((r[0] - X0) / S)); i < Math.min(NX, Math.ceil((r[1] - X0) / S)); i++) for (let j = Math.max(0, Math.floor((r[2] - Y0) / S)); j < Math.min(NY, Math.ceil((r[3] - Y0) / S)); j++) { const c2 = i * NY + j; if (grid[c2] === l.region && owner[c2] < 0) { owner[c2] = k; q.push(c2); } }
+  });
+  const inBox = (k, i, j) => { const b = box[k]; if (!b) return true; const px = X0 + (i + 0.5) * S, py = Y0 + (j + 0.5) * S; return px >= b[0] && px <= b[1] && py >= b[2] && py <= b[3]; };
+  for (let h = 0; h < q.length; h++) { const c = q[h], i = Math.floor(c / NY), j = c % NY; for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= NX || jj >= NY) continue; const r = ii * NY + jj; if (grid[r] > 0 && owner[r] < 0 && inBox(owner[c], ii, jj)) { owner[r] = owner[c]; q.push(r); } } }
   ROOMS = { at(px, py) {
     const c = cell(px, py); if (c < 0 || grid[c] <= 0) return null;
     return owner[c] >= 0 ? labels[owner[c]].name : 'Unlabeled closet';
@@ -665,6 +673,10 @@ function buildPaintPanels(paint) {
         const last = runs[runs.length - 1];
         if (room && last && last.room === room && Math.abs(last.b - u) < 1e-6) last.b = v; else if (room) runs.push({ room, a: u, b: v });
       }
+      // an open-plan room change with no wall meeting the face (no gap between runs) doesn't split it: one wall, one room (the longer share)
+      for (let i = 0; i < runs.length; i++) { let j = i; while (j + 1 < runs.length && Math.abs(runs[j + 1].a - runs[j].b) < 1e-6) j++;
+        if (j > i) { const tot = {}; for (let k = i; k <= j; k++) tot[runs[k].room] = (tot[runs[k].room] || 0) + runs[k].b - runs[k].a;
+          const room = Object.keys(tot).sort((x, y) => tot[y] - tot[x])[0]; runs.splice(i, j - i + 1, { room, a: runs[i].a, b: runs[j].b }); } }
       for (const r of runs) {
         const len = r.b - r.a; if (len < 0.1) continue;
         const key = `${wall}:${side}@${r.room}`;

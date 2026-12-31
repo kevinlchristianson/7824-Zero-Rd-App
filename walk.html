@@ -782,6 +782,7 @@ const floorOf = key => (FLOORSWAP[key] && CAT.materials[FLOORSWAP[key]]) ? FLOOR
 // one room's floor: its own pick ("room:<name>", the bathrooms) wins over the pick for its material everywhere
 const roomFloorOf = (nm, key) => { const o = FLOORSWAP['room:' + nm]; return o && CAT.materials[o] ? o : floorOf(key); };
 let FLOORG = null, floorMf = null;
+const FLOOR_GAIN = 0.66;
 function setFloor(key, opt) {
   if (opt) FLOORSWAP[key] = opt; else delete FLOORSWAP[key];
   localStorage.setItem('zr-walk-floors', JSON.stringify(FLOORSWAP)); shareSoon();
@@ -793,7 +794,9 @@ function buildFloors(mf0) {
   floorMf = mf0; const mf = k => mf0(floorOf(k)), rmf = (nm, k) => mf0(roomFloorOf(nm, k));
   FLOORG = new THREE.Group(); G.floor.add(FLOORG);
   const mats = {};
-  const matR = r => mats[r] || (mats[r] = finishMaterial(mf0(r), { envMapIntensity: 0.22, polygonOffset: true, polygonOffsetFactor: -1 - Object.keys(mats).length, polygonOffsetUnits: -1 }));
+  // floors face the sky light and the sun patch, so the same tile measured ~25% lighter on the floor than on a wall
+  // (Kevin 2026-12-31: Orizzonti washed out on the floor); FLOOR_GAIN brings a floor back to its real colour
+  const matR = r => { if (mats[r]) return mats[r]; const m = finishMaterial(mf0(r), { envMapIntensity: 0.22, polygonOffset: true, polygonOffsetFactor: -1 - Object.keys(mats).length, polygonOffsetUnits: -1 }); m.color.multiplyScalar(FLOOR_GAIN); return (mats[r] = m); };
   const matOf = key => matR(floorOf(key));
   const floorKey = CAT.floors['*'] || 'lvp';
   const IX0 = X0 + F, IX1 = BX - F, IY0 = Y0 + F, IY1 = BY - F;

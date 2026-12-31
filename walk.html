@@ -339,7 +339,7 @@ const thumbs = {};
 const graniteThumb = (name, spec) => thumbs[name] || (thumbs[name] = graniteCanvas(spec, 96, 6).toDataURL('image/jpeg', 0.8));
 
 // ---------------------------------------------------------------- one shared set of choices
-// The colours, counter look and wall paint picked here live in one Firestore document (rooms/<room>/design/finishes,
+// The colours, counter look, wall paint, floor and bath tile picks made here live in one Firestore document (rooms/<room>/design/finishes,
 // the crew chat's database), so every phone and computer sees the same set; each change saves within a second.
 // Until it connects (or if the rules aren't published yet) choices stay on this device and go up once it can.
 const SHARE = { conn: null, state: 'Connecting…', applying: false, timer: 0, ready: false };
@@ -351,7 +351,7 @@ function shareSoon() {
 async function shareNow() {
   const c = SHARE.conn; if (!c || !SHARE.ready) return;
   try {
-    await c.F.setDoc(c.ref, { colors: { ...TRY }, stone: STONE.name || '', walls: { ...WP }, uid: c.uid, at: c.F.serverTimestamp() });
+    await c.F.setDoc(c.ref, { colors: { ...TRY }, stone: STONE.name || '', walls: { ...WP, _floors: JSON.stringify(FLOORSWAP), _tiles: JSON.stringify(TZ) }, uid: c.uid, at: c.F.serverTimestamp() });
     shareState('Saved for every device');
   } catch (e) { console.warn(e); shareState(/permission/i.test(e.message) ? 'Saved on this device only: the database rules need publishing (see firestore.rules)' : 'Saved on this device only: ' + e.message); }
 }
@@ -359,7 +359,17 @@ function shareState(t) { SHARE.state = t; const el = document.getElementById('sh
 function applyShared(d) {
   SHARE.applying = true;
   try {
-    const colors = d.colors || {}, walls = d.walls || {};
+    const colors = d.colors || {}, walls = { ...(d.walls || {}) };
+    // floor and bath tile picks ride in the walls map (the database rules allow only these fields), as JSON strings
+    const fl = walls._floors, tl = walls._tiles; delete walls._floors; delete walls._tiles;
+    let missing = false;
+    if (fl === undefined) missing = true; else if (fl !== JSON.stringify(FLOORSWAP)) {
+      try { const v = JSON.parse(fl); for (const k of Object.keys(FLOORSWAP)) delete FLOORSWAP[k]; Object.assign(FLOORSWAP, v); localStorage.setItem('zr-walk-floors', JSON.stringify(FLOORSWAP)); if (FLOORG) setFloor('__none__', null); } catch (e) { console.warn(e); }
+    }
+    if (tl === undefined) missing = true; else if (tl !== JSON.stringify(TZ)) {
+      try { const v = JSON.parse(tl); for (const k of Object.keys(TZ)) delete TZ[k]; Object.assign(TZ, v); localStorage.setItem('zr-walk-tilezones', JSON.stringify(TZ)); if (TZG) buildTileZones(); } catch (e) { console.warn(e); }
+    }
+    if (missing) setTimeout(shareSoon, 0);   // an older shared set without them: this device's picks go up
     for (const k of new Set([...Object.keys(TRY), ...Object.keys(colors)])) if ((TRY[k] || '') !== (colors[k] || '')) setTry(k, colors[k] || null);
     for (const k of Object.keys(WP)) delete WP[k]; Object.assign(WP, walls); dropTileValues();
     localStorage.setItem('zr-walk-wallpaint', JSON.stringify(WP)); if (PAINT) paintAccents(k => CAT.materials[k], PAINT.main);
@@ -379,7 +389,7 @@ function startSharing() {
     F.onSnapshot(ref, snap => {
       const first = !SHARE.ready; SHARE.ready = true;
       if (!snap.exists()) {                                             // nobody has shared yet: the first device that has choices starts it
-        if (Object.keys(TRY).length || Object.keys(WP).length || STONE.name) shareNow(); else shareState('Nothing shared yet');
+        if (Object.keys(TRY).length || Object.keys(WP).length || STONE.name || Object.keys(FLOORSWAP).length || Object.keys(TZ).length) shareNow(); else shareState('Nothing shared yet');
         return;
       }
       if (snap.metadata.hasPendingWrites) return;                       // our own save echoing back
@@ -562,7 +572,7 @@ function wpMat(hex) {
   if (wpMats[hex]) return wpMats[hex];
   if (isTile(hex)) {
     const F = CAT.materials[hex.slice(5)]; if (!F) return PAINT.main;
-    const m = finishMaterial(F, { envMapIntensity: 0.3 }), fit = () => { if (m.map) { m.map.repeat.set(1 / m.userData.tile[0], 1 / m.userData.tile[1]); m.map.needsUpdate = true; } else setTimeout(fit, 250); };
+    const m = finishMaterial(F, { envMapIntensity: 0.22 }), fit = () => { if (m.map) { m.map.repeat.set(1 / m.userData.tile[0], 1 / m.userData.tile[1]); m.map.needsUpdate = true; } else setTimeout(fit, 250); };
     fit(); return (wpMats[hex] = m);
   }
   return (wpMats[hex] = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.92, envMapIntensity: 0.4 }));
@@ -774,7 +784,7 @@ const roomFloorOf = (nm, key) => { const o = FLOORSWAP['room:' + nm]; return o &
 let FLOORG = null, floorMf = null;
 function setFloor(key, opt) {
   if (opt) FLOORSWAP[key] = opt; else delete FLOORSWAP[key];
-  localStorage.setItem('zr-walk-floors', JSON.stringify(FLOORSWAP));
+  localStorage.setItem('zr-walk-floors', JSON.stringify(FLOORSWAP)); shareSoon();
   for (const q of FLOORG.children) { const i = pickables.indexOf(q); if (i >= 0) pickables.splice(i, 1); }
   G.floor.remove(FLOORG); buildFloors(floorMf); buildTileZones();
 }
@@ -783,7 +793,7 @@ function buildFloors(mf0) {
   floorMf = mf0; const mf = k => mf0(floorOf(k)), rmf = (nm, k) => mf0(roomFloorOf(nm, k));
   FLOORG = new THREE.Group(); G.floor.add(FLOORG);
   const mats = {};
-  const matR = r => mats[r] || (mats[r] = finishMaterial(mf0(r), { polygonOffset: true, polygonOffsetFactor: -1 - Object.keys(mats).length, polygonOffsetUnits: -1 }));
+  const matR = r => mats[r] || (mats[r] = finishMaterial(mf0(r), { envMapIntensity: 0.22, polygonOffset: true, polygonOffsetFactor: -1 - Object.keys(mats).length, polygonOffsetUnits: -1 }));
   const matOf = key => matR(floorOf(key));
   const floorKey = CAT.floors['*'] || 'lvp';
   const IX0 = X0 + F, IX1 = BX - F, IY0 = Y0 + F, IY1 = BY - F;
@@ -821,7 +831,7 @@ const zoneTileKey = z => { const t = (TZ.walls || {})[zoneKey(z)]; return t && C
 const tileRooms = () => [...new Set((CAT.tileZones?.zones || []).map(z => z.room))];
 const PLAN_DIR = { n: [-1, 0], s: [1, 0], w: [0, -1], e: [0, 1] };
 function setTileZones(patch) {
-  Object.assign(TZ, patch); localStorage.setItem('zr-walk-tilezones', JSON.stringify(TZ)); buildTileZones();
+  Object.assign(TZ, patch); localStorage.setItem('zr-walk-tilezones', JSON.stringify(TZ)); buildTileZones(); shareSoon();
 }
 // box geometry whose UVs run in feet on every face, so a tile material repeats at its real size
 function tiledBox(w, h, d) {

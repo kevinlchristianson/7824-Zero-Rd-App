@@ -63,7 +63,7 @@
     },
     "orizzonti-sunset": {
       "name": "Marazzi Orizzonti Sunset tile",
-      "product": "Marazzi Orizzonti Sunset, 12\" x 12\" glazed ceramic floor tile, store SKU 527-956 (Kevin 2026-12-30). Bathroom floor option.",
+      "product": "Marazzi Orizzonti Sunset, 12\" x 12\" glazed ceramic floor tile, store SKU 527-956 (Kevin 2026-12-30). Bathroom floor and wall option.",
       "status": "option",
       "color": "#d9b39b",
       "image": "design/img/orizzonti-sunset.jpg",
@@ -75,7 +75,7 @@
     },
     "terracotta-hex": {
       "name": "8\" terracotta hexagon tile",
-      "product": "Matte terracotta-look hexagon, 8\" point to point, light grout (Kevin's inspiration photo 2026-12-30; product not picked). Bathroom floor option.",
+      "product": "Matte terracotta-look hexagon, 8\" point to point, light grout (Kevin's inspiration photo 2026-12-30; product not picked). Bathroom floor and wall option.",
       "status": "option",
       "pattern": "hex",
       "hex": 8,
@@ -886,6 +886,10 @@
       "side": "south",
       "paint": "accent-brown"
     }
+  ],
+  "wallTiles": [
+    "orizzonti-sunset",
+    "terracotta-hex"
   ],
   "_accent_how": "accentWalls: wall number from S-1, side = the face that gets the colour (north/south/east/west, or both), paint = a materials key.",
   "window": {

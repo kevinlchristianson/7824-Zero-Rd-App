@@ -553,12 +553,26 @@ const wallNo = m => +((m.userData.text || '').match(/^Wall (\d+):/) || [])[1] ||
 let PAINT = null;
 const PANELS = [], ENDS = [], BOXES = [];   // BOXES: wall boxes under the panels, given matching per-face paint   // ENDS: the fillers at bullnose wall ends, painted like the faces beside them                                                         // { mesh, key, wall, side, room, label }
 const wpMats = {};
-function wpMat(hex) { return wpMats[hex] || (wpMats[hex] = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.92, envMapIntensity: 0.4 })); }
+// a wall value is a paint "#rrggbb" or a tile "tile:<catalog key>" (bath walls, CAT.wallTiles); panels carry UVs in feet,
+// so a tile material repeats at its real size
+const isTile = v => typeof v === 'string' && v.startsWith('tile:');
+const TILE_ROOMS = /bath|powder|jack/i;
+const roomOfKey = key => key.startsWith('room:') ? key.slice(5) : (key.split('@')[1] || '');
+function wpMat(hex) {
+  if (wpMats[hex]) return wpMats[hex];
+  if (isTile(hex)) {
+    const F = CAT.materials[hex.slice(5)]; if (!F) return PAINT.main;
+    const m = finishMaterial(F, { envMapIntensity: 0.3 }), fit = () => { if (m.map) { m.map.repeat.set(1 / m.userData.tile[0], 1 / m.userData.tile[1]); m.map.needsUpdate = true; } else setTimeout(fit, 250); };
+    fit(); return (wpMats[hex] = m);
+  }
+  return (wpMats[hex] = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.92, envMapIntensity: 0.4 }));
+}
+const valueColor = v => isTile(v) ? (CAT.materials[v.slice(5)]?.color || '#cccccc') : v;
 function accentOf(n, side) { return (CAT.accentWalls || []).find(a => String(a.wall) === String(n) && (a.side === side || a.side === 'both')); }
 const panelOf = key => PANELS.find(p => p.key === key);
 function faceColor(p) {
-  if (WP[p.key]) return WP[p.key];
-  if (WP['room:' + p.room]) return WP['room:' + p.room];
+  if (WP[p.key]) return valueColor(WP[p.key]);
+  if (WP['room:' + p.room]) return valueColor(WP['room:' + p.room]);
   const a = accentOf(p.wall, p.side), k = a ? a.paint : CAT.walls;
   return liveColor(k, CAT.materials[k]);
 }
@@ -634,6 +648,7 @@ function buildPaintPanels(paint) {
         const len = r.b - r.a; if (len < 0.1) continue;
         const key = `${wall}:${side}@${r.room}`;
         const g = new THREE.PlaneGeometry(len, y1 - y0), mesh = new THREE.Mesh(g, paint);
+        { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * len, uv.getY(i) * (y1 - y0)); }   // UVs in feet, for tile
         const p = plane + dir * 0.004, c = (r.a + r.b) / 2;
         if (thinX) { mesh.position.set(p, (y0 + y1) / 2, c); mesh.rotation.y = dir > 0 ? Math.PI / 2 : -Math.PI / 2; }
         else { mesh.position.set(c, (y0 + y1) / 2, p); mesh.rotation.y = dir > 0 ? 0 : Math.PI; }
@@ -687,7 +702,7 @@ function paintAccents(mf, paint) {
   // between panels, or a square wall end at a door or corner, shows the right colour instead of the main wall paint
   for (const B of BOXES) {
     const side = d => { const l = B.by[d]; return l.length ? l.reduce((x, y) => (y.b - y.a > x.b - x.a ? y : x)).mesh.material : PAINT.main; };
-    const pos = side(1), neg = side(-1), end = pos !== PAINT.main ? pos : neg;
+    const pos = side(1), neg = side(-1), end = [pos, neg].find(m => m !== PAINT.main && !m.map) || PAINT.main;
     B.m.material = B.thinX ? [pos, neg, PAINT.main, PAINT.main, end, end] : [end, end, PAINT.main, PAINT.main, pos, neg];
   }
   // a wall end wraps the accent if either face beside it has one (drywall corners get painted around)
@@ -723,10 +738,15 @@ function wallPaintRow(key, label, cur, state) {
     for (const [nm, c] of list) h += `<option value="${esc(c)}"${own && own.toLowerCase() === c.toLowerCase() ? ' selected' : ''}>${esc(nm)}</option>`;
     if (g) h += '</optgroup>';
   }
+  if (TILE_ROOMS.test(roomOfKey(key)) && (CAT.wallTiles || []).length) {
+    h += '<optgroup label="Tile (full height)">';
+    for (const t of CAT.wallTiles) if (CAT.materials[t]) h += `<option value="tile:${esc(t)}"${own === 'tile:' + t ? ' selected' : ''}>${esc(CAT.materials[t].name)}</option>`;
+    h += '</optgroup>';
+  }
   return h + `</select>${own ? `<button class="chip" data-wallreset="${esc(key)}">Reset</button>` : ''}</div>`;
 }
 const panelRow = (p, label) => wallPaintRow(p.key, label || p.label, faceColor(p), WP['room:' + p.room] ? 'Room colour' : accentOf(p.wall, p.side) ? 'Accent (catalog)' : 'Main wall colour');
-const roomRow = room => wallPaintRow('room:' + room, 'All walls', WP['room:' + room] || liveColor(CAT.walls, CAT.materials[CAT.walls]), 'Main wall colour');
+const roomRow = room => wallPaintRow('room:' + room, 'All walls', valueColor(WP['room:' + room]) || liveColor(CAT.walls, CAT.materials[CAT.walls]), 'Main wall colour');
 
 // plan rectangle -> a flat quad at height y with world-space UVs so textures keep their real size
 function quad(x1, x2, y1, y2, y, material, tile, run, down) {

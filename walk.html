@@ -580,9 +580,15 @@ function wpMat(hex) {
 const valueColor = v => isTile(v) ? (CAT.materials[v.slice(5)]?.color || '#cccccc') : v;
 function accentOf(n, side) { return (CAT.accentWalls || []).find(a => String(a.wall) === String(n) && (a.side === side || a.side === 'both')); }
 const panelOf = key => PANELS.find(p => p.key === key);
+// a closet with no colour of its own takes its bedroom's room colour (Kevin 2026-12-31); catalog roomParent
+const parentOf = room => (CAT.roomParent || {})[room];
+const roomPaint = room => WP['room:' + room] || (parentOf(room) && WP['room:' + parentOf(room)]);
+// a face is named for the room wall it is: a face looking east is the room's west wall
+const ROOM_WALL = { east: 'West wall', west: 'East wall', south: 'North wall', north: 'South wall' };
+const roomWall = p => ROOM_WALL[p.side] || p.label;
 function faceColor(p) {
   if (WP[p.key]) return valueColor(WP[p.key]);
-  if (WP['room:' + p.room]) return valueColor(WP['room:' + p.room]);
+  if (roomPaint(p.room)) return valueColor(roomPaint(p.room));
   const a = accentOf(p.wall, p.side), k = a ? a.paint : CAT.walls;
   return liveColor(k, CAT.materials[k]);
 }
@@ -708,7 +714,7 @@ function paintAccents(mf, paint) {
     buildPaintPanels(paint); migrateWallPaint();
   }
   for (const p of PANELS) {
-    const own = WP[p.key] || WP['room:' + p.room], a = accentOf(p.wall, p.side);
+    const own = WP[p.key] || roomPaint(p.room), a = accentOf(p.wall, p.side);
     p.mesh.material = own ? wpMat(own) : a ? PAINT.acc[a.paint] : PAINT.main;
     for (const t of p.tubes) t.material = p.mesh.material;
   }
@@ -716,13 +722,22 @@ function paintAccents(mf, paint) {
   // between panels, or a square wall end at a door or corner, shows the right colour instead of the main wall paint
   for (const B of BOXES) {
     const side = d => { const l = B.by[d]; return l.length ? l.reduce((x, y) => (y.b - y.a > x.b - x.a ? y : x)).mesh.material : PAINT.main; };
-    const pos = side(1), neg = side(-1), end = [pos, neg].find(m => m !== PAINT.main && !m.map) || PAINT.main;
-    B.m.material = B.thinX ? [pos, neg, PAINT.main, PAINT.main, end, end] : [end, end, PAINT.main, PAINT.main, pos, neg];
+    // each end of the wall (a door or opening jamb) takes a painted face beside that end; at a closet the bedroom side
+    // wins, so a closet opening's drywall returns and head are the bedroom colour (Kevin 2026-12-31)
+    const closet = P => P && parentOf(P.room);
+    const pos = side(1), neg = side(-1);
+    const bb = new THREE.Box3().setFromObject(B.m), lo = B.thinX ? bb.min.z : bb.min.x, hi = B.thinX ? bb.max.z : bb.max.x;
+    const at = (d, u) => { const l = B.by[d]; return l.length ? l.reduce((x, y) => (Math.min(Math.abs(y.a - u), Math.abs(y.b - u)) < Math.min(Math.abs(x.a - u), Math.abs(x.b - u)) ? y : x)) : null; };
+    const mat = P => P ? (P.mesh.material.map ? PAINT.main : P.mesh.material) : PAINT.main;
+    const endAt = u => { const a = at(1, u), b = at(-1, u); if (closet(a) && b && !closet(b)) return mat(b); if (closet(b) && a && !closet(a)) return mat(a); return [mat(a), mat(b)].find(m => m !== PAINT.main) || PAINT.main; };
+    const eHi = endAt(hi), eLo = endAt(lo), under = endAt((lo + hi) / 2);
+    B.m.material = B.thinX ? [pos, neg, PAINT.main, under, eHi, eLo] : [eHi, eLo, PAINT.main, under, pos, neg];   // [3] = underside: an opening's head
   }
   // a wall end wraps the accent if either face beside it has one (drywall corners get painted around)
   for (const E of ENDS) { const P = E.near.find(P => P.mesh.material !== PAINT.main) || E.near[0]; if (P) E.m.material = P.mesh.material; }
 }
 function setWallPaint(key, hex) {
+  if (key.startsWith('grp:')) { for (const k of key.slice(4).split('\n')) if (hex) WP[k] = hex; else delete WP[k]; localStorage.setItem('zr-walk-wallpaint', JSON.stringify(WP)); shareSoon(); paintAccents(k => CAT.materials[k], PAINT.main); return; }
   if (hex) WP[key] = hex; else delete WP[key];
   if (key.startsWith('room:') && hex) { const room = key.slice(5); for (const p of PANELS) if (p.room === room) delete WP[p.key]; }   // the whole room wins
   localStorage.setItem('zr-walk-wallpaint', JSON.stringify(WP)); shareSoon();
@@ -744,8 +759,7 @@ function chipGroups(F) {
   return rest.length ? out.concat([['Other', rest]]) : out;
 }
 // one row: colour box + the paint palette + back to the default
-function wallPaintRow(key, label, cur, state) {
-  const own = WP[key];
+function wallPaintRow(key, label, cur, state, own = WP[key]) {
   let h = `<div class="wp"><span>${esc(label)}</span><input type="color" data-wall="${esc(key)}" value="${esc(cur)}" aria-label="${esc(label)} colour"><select data-wall="${esc(key)}" aria-label="${esc(label)} paint"><option value="">${own ? 'Custom' : esc(state)}</option>`;
   for (const [g, list] of chipGroups(CAT.materials[CAT.walls])) {
     if (g) h += `<optgroup label="${esc(g)}">`;
@@ -754,8 +768,22 @@ function wallPaintRow(key, label, cur, state) {
   }
   return h + `</select>${own ? `<button class="chip" data-wallreset="${esc(key)}">Reset</button>` : ''}</div>`;
 }
-const panelRow = (p, label) => wallPaintRow(p.key, label || p.label, faceColor(p), WP['room:' + p.room] ? 'Room colour' : accentOf(p.wall, p.side) ? 'Accent (catalog)' : 'Main wall colour');
-const roomRow = room => wallPaintRow('room:' + room, 'All walls', valueColor(WP['room:' + room]) || liveColor(CAT.walls, CAT.materials[CAT.walls]), 'Main wall colour');
+const panelRow = (p, label) => wallPaintRow(p.key, label || roomWall(p), faceColor(p), roomPaint(p.room) ? (WP['room:' + p.room] ? 'Room colour' : parentOf(p.room) + ' colour') : accentOf(p.wall, p.side) ? 'Accent (catalog)' : 'Main wall colour');
+// one row per room wall (north, east, south, west): every face on that side of the room, whatever wall number it is
+function wallGroups(ps) {
+  const g = new Map();
+  for (const p of ps) { const n = roomWall(p); if (!g.has(n)) g.set(n, []); g.get(n).push(p); }
+  const order = ['North wall', 'East wall', 'South wall', 'West wall'];
+  return [...g.entries()].sort((a, b) => (order.indexOf(a[0]) + 1 || 9) - (order.indexOf(b[0]) + 1 || 9));
+}
+function groupRow(name, ps) {
+  const nums = [...new Set(ps.map(p => typeof p.wall === 'number' ? 'W' + p.wall : 'exterior'))].join(', ');
+  if (ps.length === 1) return panelRow(ps[0], `${name} (${nums})`);
+  const key = 'grp:' + ps.map(p => p.key).join('\n'), own = ps.map(p => WP[p.key]).find(Boolean), p = ps[0];
+  const mixed = new Set(ps.map(q => faceColor(q).toLowerCase())).size > 1;
+  return wallPaintRow(key, `${name} (${nums})`, faceColor(p), mixed ? 'Mixed' : roomPaint(p.room) ? 'Room colour' : accentOf(p.wall, p.side) ? 'Accent (catalog)' : 'Main wall colour', own);
+}
+const roomRow = room => wallPaintRow('room:' + room, 'All walls', valueColor(roomPaint(room)) || liveColor(CAT.walls, CAT.materials[CAT.walls]), !WP['room:' + room] && roomPaint(room) ? parentOf(room) + ' colour' : 'Main wall colour');
 
 // plan rectangle -> a flat quad at height y with world-space UVs so textures keep their real size
 function quad(x1, x2, y1, y2, y, material, tile, run, down) {
@@ -1007,6 +1035,7 @@ function buildTrim(F) {
   // door and cased-opening casing, both faces
   for (const w of SET.framing.walls) for (const o of w.openings) {
     if (o.kind === 'hoistway') continue;
+    if ((CAT.noCasing || []).includes(o.door)) continue;   // closet openings: bullnosed drywall, no casing (Kevin 2026-12-31)
     const a = o.kind === 'pocket' ? o.leaf_lo : o.lo, b = o.kind === 'pocket' ? o.leaf_hi : o.hi, h = Math.min(o.h, 8.25);
     if (b - a < 0.5) continue;
     const seg = w.segs.find(s => s.lo <= a + 0.01 && s.hi >= b - 0.01) || w.segs[0], t = seg.t, k = w.alongX ? w.y1 : w.x1;
@@ -1305,7 +1334,7 @@ function showCard(d) {
   else if (d.kind === 'item') { const I = d.item; h = `<h3>${esc(I.name)} ${tagOf(I.status || 'chosen')}</h3><p>${esc(I.product || '')}${I.price ? ' · $' + esc(I.price) : ''}</p>${I.link ? `<p><a href="${esc(I.link)}" target="_blank" rel="noopener">Product page</a></p>` : ''}`; }
   else if (d.kind === 'paint') {
     const p = d.panel;
-    h = `<h3>${esc(p.room)}: ${esc(p.label)}</h3>` + panelRow(p, 'This wall') + roomRow(p.room).replace('All walls', `All of ${esc(p.room)}`) + `<p class="muted">${esc(d.text || '')}</p>`;
+    h = `<h3>${esc(p.room)}: ${esc(roomWall(p))} (${typeof p.wall === 'number' ? 'W' + p.wall : 'exterior'})</h3>` + panelRow(p, 'This wall') + roomRow(p.room).replace('All walls', `All of ${esc(p.room)}`) + `<p class="muted">${esc(d.text || '')}</p>`;
   }
   else h = `<p>${esc(d.text || 'Part of the model')}</p>`;
   $('cardbody').innerHTML = h; $('card').hidden = false;
@@ -1323,7 +1352,8 @@ $('finbtn').addEventListener('click', () => {
       h += `<h4>Paint by room</h4><p class="muted">Open a room to colour all its walls or one wall at a time. Tapping a wall in the model opens the same choice.</p>`;
       for (const [room, ps] of RL) {
         const n = ps.filter(p => WP[p.key]).length + (WP['room:' + room] ? 1 : 0);
-        h += `<details class="wpall" data-room="${esc(room)}"${openRooms.has(room) ? ' open' : ''}><summary>${esc(room)} <span class="muted">${ps.length} wall${ps.length > 1 ? 's' : ''}${n ? ' · changed' : ''}</span></summary>${roomRow(room)}${ps.map(p => panelRow(p)).join('')}</details>`;
+        const gs = wallGroups(ps);
+        h += `<details class="wpall" data-room="${esc(room)}"${openRooms.has(room) ? ' open' : ''}><summary>${esc(room)} <span class="muted">${gs.length} wall${gs.length > 1 ? 's' : ''}${n ? ' · changed' : ''}</span></summary>${roomRow(room)}${gs.map(([nm, g]) => groupRow(nm, g)).join('')}</details>`;
       }
     }
     if (title === 'Walls and ceiling') h += tileZoneHtml();
@@ -1441,7 +1471,7 @@ function frame(now) {
   if (hq) composer.render(dt); else renderer.render(scene, camera);
 }
 requestAnimationFrame(frame);
-window.walk = { goTo, me, doors, camera, pickables, ray, THREE, setStone, PANELS, roomList };
+window.walk = { goTo, me, doors, camera, pickables, ray, THREE, setStone, PANELS, roomList, scene };
 start();
 </script>
 </body>

@@ -854,6 +854,17 @@ function buildTileZones() {
     d.position.set((a.x + b.x) / 2, 0.012, (a.z + b.z) / 2); d.receiveShadow = true;
     d.userData = { kind: 'fixture', text: 'Linear drain, stainless, bench side of the curbless shower' }; pickables.push(d); TZG.add(d);
   }
+  // shower glass: the app draws it as a 1/2"-square post at the pad corner (a bug); the catalog sets a real panel, or none
+  for (const m of G.shell.children.concat(G.furn.children)) if (/^Shower glass/.test(m.userData.text || '')) { m.visible = false; const i = pickables.indexOf(m); if (i >= 0) pickables.splice(i, 1); }
+  if (Z.glass) {
+    const [x1, x2] = Z.glass.x, y = Z.glass.y, a = W(x1, y), b = W(x2, y), H7 = (Z.glass.h || 84) / 12;
+    const gm = new THREE.MeshStandardMaterial({ color: 0xd8ecf5, transparent: true, opacity: 0.18, roughness: 0.05, metalness: 0.1, depthWrite: false });
+    const g = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(b.x - a.x) || 0.03, H7, Math.abs(b.z - a.z) || 0.03), gm);
+    g.position.set((a.x + b.x) / 2, H7 / 2, (a.z + b.z) / 2); g.renderOrder = 2;
+    g.userData = { kind: 'furn', text: `Shower glass, ${Math.round((x2 - x1) * 12)}" fixed panel toward the tub` }; pickables.push(g); TZG.add(g);
+    const em = new THREE.MeshStandardMaterial({ color: 0xb8bcc0, roughness: 0.3, metalness: 0.8 });   // a thin channel at the free edge's top
+    const e = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(b.x - a.x) || 0.06, 0.04, Math.abs(b.z - a.z) || 0.06), em); e.position.set(g.position.x, H7, g.position.z); TZG.add(e);
+  }
   // walls
   const targets = [...G.walls.children, ...G.shell.children].filter(m => m.isMesh && !m.material.transparent);
   const rc = new THREE.Raycaster(), H = 4, top = api.CEIL_H;

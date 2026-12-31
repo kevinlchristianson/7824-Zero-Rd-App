@@ -989,5 +989,15 @@
         "hi": 31.375
       }
     ]
-  }
+  },
+  "roomParent": {
+    "WIC": "Master Bedroom",
+    "Closet 3": "Bedroom 3",
+    "Closet 4": "Bedroom 4"
+  },
+  "noCasing": [
+    6,
+    7,
+    12
+  ]
 }

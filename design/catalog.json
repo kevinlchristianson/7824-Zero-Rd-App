@@ -48,7 +48,11 @@
         12
       ],
       "color": "#d8d3cb",
-      "grout": "#b9b2a7"
+      "grout": "#b9b2a7",
+      "options": [
+        "orizzonti-sunset",
+        "terracotta-hex"
+      ]
     },
     "office-floor": {
       "name": "Office floor",
@@ -56,6 +60,33 @@
       "status": "tbd",
       "pattern": "solid",
       "color": "#c9c2b6"
+    },
+    "orizzonti-sunset": {
+      "name": "Marazzi Orizzonti Sunset tile",
+      "product": "Marazzi Orizzonti Sunset, 12\" x 12\" glazed ceramic floor tile, store SKU 527-956 (Kevin 2026-12-30). Bathroom floor option.",
+      "status": "option",
+      "color": "#d9b39b",
+      "image": "design/img/orizzonti-sunset.jpg",
+      "imageSize": [
+        24,
+        24
+      ],
+      "roughness": 0.4
+    },
+    "terracotta-hex": {
+      "name": "8\" terracotta hexagon tile",
+      "product": "Matte terracotta-look hexagon, 8\" point to point, light grout (Kevin's inspiration photo 2026-12-30; product not picked). Bathroom floor option.",
+      "status": "option",
+      "pattern": "hex",
+      "hex": 8,
+      "joint": 0.1875,
+      "color": "#a8603f",
+      "grout": "#e6e0d6",
+      "palette": [
+        "#a8603f",
+        "#a35c3c",
+        "#ad6543"
+      ]
     },
     "paint": {
       "name": "Wall paint: Behr Cascade Beige N240-1",

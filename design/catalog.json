@@ -29,7 +29,10 @@
         72,
         72
       ],
-      "imageRun": "ew"
+      "imageRun": "ew",
+      "options": [
+        "orizzonti-sunset"
+      ]
     },
     "carpet": {
       "name": "Bedroom carpet",
@@ -48,14 +51,40 @@
         12
       ],
       "color": "#d8d3cb",
-      "grout": "#b9b2a7"
+      "grout": "#b9b2a7",
+      "options": [
+        "orizzonti-sunset"
+      ]
     },
     "office-floor": {
       "name": "Office floor",
       "product": "not picked yet (a different floor from the LVP, Kevin 2026-11-30)",
       "status": "tbd",
       "pattern": "solid",
-      "color": "#c9c2b6"
+      "color": "#c9c2b6",
+      "options": [
+        "orizzonti-sunset"
+      ]
+    },
+    "orizzonti-sunset": {
+      "name": "Marazzi Orizzonti Sunset tile",
+      "product": "12\" x 12\" glazed ceramic floor and wall tile, store SKU 527-956 (Kevin 2026-12-30). Look approximated (warm tan-to-rust stone); a photo of the tile face would make it exact.",
+      "status": "option",
+      "pattern": "stone",
+      "tile": [
+        12,
+        12
+      ],
+      "color": "#bc9874",
+      "grout": "#a09382",
+      "palette": [
+        "#c8a684",
+        "#b8946f",
+        "#d1b493",
+        "#ad8160",
+        "#bf9b78",
+        "#a37a5a"
+      ]
     },
     "paint": {
       "name": "Wall paint: Behr Cascade Beige N240-1",

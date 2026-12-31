@@ -231,6 +231,25 @@ function tileTexture(F) {
   }
   return { cv, w: tw * 2 / 12, h: th * 2 / 12 };
 }
+// stone-look square tiles (pattern 'stone'): each tile its own shade from the palette, soft mottling and speckle, straight grout
+function stoneTexture(F) {
+  const [tw, th] = F.tile, PX = 8, n = 4, cv = document.createElement('canvas'); cv.width = tw * PX * n; cv.height = th * PX * n;
+  const c = cv.getContext('2d'), pal = F.palette || [F.color]; c.fillStyle = F.grout; c.fillRect(0, 0, cv.width, cv.height);
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    const x = i * tw * PX + 1.5, y = j * th * PX + 1.5, w = tw * PX - 3, h = th * PX - 3;
+    c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip();
+    c.fillStyle = pal[Math.floor(rnd() * pal.length)]; c.fillRect(x, y, w, h);
+    for (let k = 0; k < 26; k++) {                                         // soft clouds of the neighbouring shades
+      const r = (0.15 + rnd() * 0.45) * w, gx = x + rnd() * w, gy = y + rnd() * h, g = c.createRadialGradient(gx, gy, 0, gx, gy, r);
+      const col = new THREE.Color(pal[Math.floor(rnd() * pal.length)]); g.addColorStop(0, `rgba(${col.r * 255 | 0},${col.g * 255 | 0},${col.b * 255 | 0},0.22)`); g.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = g; c.fillRect(gx - r, gy - r, 2 * r, 2 * r);
+    }
+    for (let k = 0; k < 220; k++) { c.fillStyle = rnd() < 0.5 ? 'rgba(60,35,20,0.18)' : 'rgba(255,240,215,0.16)'; c.fillRect(x + rnd() * w, y + rnd() * h, 1 + rnd() * 1.5, 1 + rnd() * 1.5); }
+    c.restore();
+  }
+  return { cv, w: tw * n / 12, h: th * n / 12 };
+}
+const patternTexture = F => F.pattern === 'plank' ? plankTexture(F) : F.pattern === 'carpet' ? carpetTexture(F) : F.pattern === 'tile' ? tileTexture(F) : F.pattern === 'stone' ? stoneTexture(F) : null;
 // box UVs in real size, grain along each face's long side (texture = 0.6' x 2.4' of wood)
 function woodBox(w, h, d) {
   const g = new THREE.BoxGeometry(w, h, d), uv = g.attributes.uv;
@@ -378,8 +397,8 @@ function finishMaterial(F, extra = {}) {
     new THREE.TextureLoader().load(F.image, tex => { tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.anisotropy = renderer.capabilities.getMaxAnisotropy(); m.map = tex; m.needsUpdate = true; });
     return m;
   }
-  const t = F.pattern === 'plank' ? plankTexture(F) : F.pattern === 'carpet' ? carpetTexture(F) : F.pattern === 'tile' ? tileTexture(F) : null;
-  const m = new THREE.MeshStandardMaterial({ color: t ? 0xffffff : F.color, roughness: F.pattern === 'plank' ? 0.42 : F.pattern === 'tile' ? 0.35 : 0.95, metalness: 0, ...extra });
+  const t = patternTexture(F);
+  const m = new THREE.MeshStandardMaterial({ color: t ? 0xffffff : F.color, roughness: F.pattern === 'plank' ? 0.42 : F.pattern === 'tile' || F.pattern === 'stone' ? 0.4 : 0.95, metalness: 0, ...extra });
   if (t) {
     const tex = new THREE.CanvasTexture(t.cv); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     tex.anisotropy = renderer.capabilities.getMaxAnisotropy(); m.map = tex; m.userData.tile = [t.w, t.h];
@@ -390,7 +409,7 @@ function finishMaterial(F, extra = {}) {
 function swatch(F) {
   if (F.granites && STONE.name && F.granites[STONE.name]) return `background-image:url(${graniteThumb(STONE.name, F.granites[STONE.name])});background-size:cover`;
   if (F.image) return `background-image:url(${F.image})`;
-  const t = F.pattern === 'plank' ? plankTexture(F) : F.pattern === 'carpet' ? carpetTexture(F) : F.pattern === 'tile' ? tileTexture(F) : null;
+  const t = patternTexture(F);
   return t ? `background-image:url(${t.cv.toDataURL('image/jpeg', 0.7)})` : `background:${F.color}`;
 }
 
@@ -719,15 +738,27 @@ function roomNames() {
 }
 // a photo's planks run across the picture, so it is laid with its axes swapped to keep the planks north-south
 const runOf = F => F.image ? (F.imageRun || 'ew') : F.run;
-function buildFloors(mf) {
+// floor choices: a floor material can list "options" (other catalog floors) to try in its place, saved on this device
+const FLOORSWAP = JSON.parse(localStorage.getItem('zr-walk-floors') || '{}');   // listed key -> option key
+const floorOf = key => (FLOORSWAP[key] && CAT.materials[FLOORSWAP[key]]) ? FLOORSWAP[key] : key;
+let FLOORG = null, floorMf = null;
+function setFloor(key, opt) {
+  if (opt) FLOORSWAP[key] = opt; else delete FLOORSWAP[key];
+  localStorage.setItem('zr-walk-floors', JSON.stringify(FLOORSWAP));
+  for (const q of FLOORG.children) { const i = pickables.indexOf(q); if (i >= 0) pickables.splice(i, 1); }
+  G.floor.remove(FLOORG); buildFloors(floorMf);
+}
+function buildFloors(mf0) {
   const { X0, Y0, BX, BY, F } = api, st = SET.shell.core.stair;
+  floorMf = mf0; const mf = k => mf0(floorOf(k));
+  FLOORG = new THREE.Group(); G.floor.add(FLOORG);
   const mats = {};
-  const matOf = key => mats[key] || (mats[key] = finishMaterial(mf(key), { polygonOffset: true, polygonOffsetFactor: -1 - Object.keys(mats).length, polygonOffsetUnits: -1 }));
+  const matOf = key => mats[floorOf(key)] || (mats[floorOf(key)] = finishMaterial(mf(key), { polygonOffset: true, polygonOffsetFactor: -1 - Object.keys(mats).length, polygonOffsetUnits: -1 }));
   const floorKey = CAT.floors['*'] || 'lvp';
   const IX0 = X0 + F, IX1 = BX - F, IY0 = Y0 + F, IY1 = BY - F;
   for (const [x1, x2, y1, y2] of [[IX0, st[0], IY0, IY1], [st[1], IX1, IY0, IY1], [st[0], st[1], IY0, st[2]], [st[0], st[1], st[3], IY1]]) {
     const m = matOf(floorKey), q = quad(x1, x2, y1, y2, 0.004, m, m.userData.tile, runOf(mf(floorKey)));
-    q.receiveShadow = true; q.userData = finishData(mf(floorKey), 'floor'); pickables.push(q); G.floor.add(q);
+    q.receiveShadow = true; q.userData = finishData(mf(floorKey), 'floor'); pickables.push(q); FLOORG.add(q);
   }
   // room overrides, largest first so a small room inside a big one (the powder in the office) wins
   const names = roomNames(), list = [];
@@ -742,7 +773,7 @@ function buildFloors(mf) {
   list.sort((p, q) => (q[1] - q[0]) * (q[3] - q[2]) - (p[1] - p[0]) * (p[3] - p[2]));
   for (const [x1, x2, y1, y2, key, nm] of list) {
     const m = matOf(key), q = quad(x1, x2, y1, y2, 0.006, m, m.userData.tile, runOf(mf(key)));
-    q.receiveShadow = true; q.userData = finishData(mf(key), nm + ' floor'); pickables.push(q); G.floor.add(q);
+    q.receiveShadow = true; q.userData = finishData(mf(key), nm + ' floor'); pickables.push(q); FLOORG.add(q);
   }
 }
 function buildCeiling(F) {
@@ -1103,8 +1134,8 @@ $('finbtn').addEventListener('click', () => {
       }
     }
     h += `<h4>${title}</h4>`;
-    for (const k of keys) { const F = C[k]; if (!F) continue; const rooms = title === 'Floors' ? Object.entries(CAT.floors).filter(([, v]) => v === k).map(([r]) => r === '*' ? 'everywhere else' : r).join(', ') : '';
-      h += `<div class="fin"><div class="sw" style="${swatch(F)}"></div><div><b>${esc(F.name)}</b>${tagOf(F.status)}<br><span class="muted">${esc(F.product || '')}</span>${rooms ? `<br>${esc(rooms)}` : ''}${F.link ? `<br><a href="${esc(F.link)}" target="_blank" rel="noopener">Product page</a>` : ''}${tweakHtml(k, F, tweak)}</div></div>`; }
+    for (const k of keys) { const F = C[title === 'Floors' ? floorOf(k) : k]; if (!F) continue; const rooms = title === 'Floors' ? Object.entries(CAT.floors).filter(([, v]) => v === k).map(([r]) => r === '*' ? 'everywhere else' : r).join(', ') : '';
+      h += `<div class="fin"><div class="sw" style="${swatch(F)}"></div><div><b>${esc(F.name)}</b>${tagOf(F.status)}<br><span class="muted">${esc(F.product || '')}</span>${rooms ? `<br>${esc(rooms)}` : ''}${F.link ? `<br><a href="${esc(F.link)}" target="_blank" rel="noopener">Product page</a>` : ''}${tweakHtml(k, F, tweak)}${title === 'Floors' ? floorChoiceHtml(k) : ''}</div></div>`; }
   }
   const AP = Object.values(CAT.appliances || {});
   if (AP.length) { h += `<h4>Appliances</h4>`; for (const I of AP) h += `<div class="fin"><div class="sw" style="background-image:url(${esc(I.image)});background-size:contain;background-repeat:no-repeat;background-position:center"></div><div><b>${esc(I.name)}</b>${tagOf('chosen')}<br><span class="muted">${esc(I.product || '')}</span>${I.link ? `<br><a href="${esc(I.link)}" target="_blank" rel="noopener">Product page</a>` : ''}</div></div>`; }
@@ -1114,6 +1145,12 @@ $('finbtn').addEventListener('click', () => {
   $('panelbody').innerHTML = h; $('panel').hidden = false;
 });
 $('panel').querySelector('.x').addEventListener('click', () => { $('panel').hidden = true; });
+function floorChoiceHtml(k) {
+  const L = CAT.materials[k], opts = (L.options || []).filter(o => CAT.materials[o]); if (!opts.length) return '';
+  let h = `<div class="try">Try instead: <button class="chip" data-floor="${esc(k)}" data-opt="" aria-pressed="${!FLOORSWAP[k]}"><i style="${swatch(L)}"></i>${esc(L.name)}</button>`;
+  for (const o of opts) h += ` <button class="chip" data-floor="${esc(k)}" data-opt="${esc(o)}" aria-pressed="${FLOORSWAP[k] === o}"><i style="${swatch(CAT.materials[o])};background-size:cover"></i>${esc(CAT.materials[o].name)}</button>`;
+  return h + '</div>';
+}
 function tweakHtml(k, F, tweak) {
   if (!tweak.has(k)) return '';
   const cur = liveColor(k, F);
@@ -1146,7 +1183,7 @@ $('panelbody').addEventListener('input', e => { if (e.target.dataset.wall) { if 
 $('cardbody').addEventListener('change', e => { if (e.target.tagName === 'SELECT') wallInput(e, () => showCard(lastCard)); });
 $('cardbody').addEventListener('input', e => { if (e.target.dataset.wall && e.target.tagName !== 'SELECT') wallInput(e, () => {}); });
 $('cardbody').addEventListener('click', e => { if (e.target.closest('[data-wallreset]')) wallInput(e, () => showCard(lastCard)); });
-$('panelbody').addEventListener('click', e => { if (e.target.closest('[data-wallreset]')) { wallInput(e, rerenderPanel); return; } const b = e.target.closest('.chip'); if (!b) return; if (b.dataset.stone !== undefined) { setStone(b.dataset.stone); $('finbtn').click(); return; } applyTry(b.dataset.key, b.dataset.color || null); $('finbtn').click(); });
+$('panelbody').addEventListener('click', e => { if (e.target.closest('[data-wallreset]')) { wallInput(e, rerenderPanel); return; } const b = e.target.closest('.chip'); if (!b) return; if (b.dataset.floor !== undefined) { setFloor(b.dataset.floor, b.dataset.opt || null); $('finbtn').click(); return; } if (b.dataset.stone !== undefined) { setStone(b.dataset.stone); $('finbtn').click(); return; } applyTry(b.dataset.key, b.dataset.color || null); $('finbtn').click(); });
 
 // ---------------------------------------------------------------- the plan map: where you are, tap to jump
 const map = $('map'), mctx = map.getContext('2d');

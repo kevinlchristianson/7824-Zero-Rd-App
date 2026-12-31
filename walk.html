@@ -249,7 +249,17 @@ function stoneTexture(F) {
   }
   return { cv, w: tw * n / 12, h: th * n / 12 };
 }
-const patternTexture = F => F.pattern === 'plank' ? plankTexture(F) : F.pattern === 'carpet' ? carpetTexture(F) : F.pattern === 'tile' ? tileTexture(F) : F.pattern === 'stone' ? stoneTexture(F) : null;
+// hexagon tiles (pattern 'hex'): F.hex = point-to-point inches, points east-west, grout F.joint inches; repeat 3R x sqrt3 R
+function hexTexture(F) {
+  const R = F.hex / 2, PX = 16, W = 3 * R * PX, H = Math.sqrt(3) * R * PX, cv = document.createElement('canvas'); cv.width = Math.round(W); cv.height = Math.round(H);
+  const c = cv.getContext('2d'), pal = F.palette || [F.color], j = (F.joint || 0.1875) * PX / 2, r = R * PX - j / Math.cos(Math.PI / 6);
+  c.fillStyle = F.grout; c.fillRect(0, 0, cv.width, cv.height);
+  const hex = (x, y, col) => { c.beginPath(); for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; c.lineTo(x + r * Math.cos(a), y + r * Math.sin(a)); } c.closePath(); c.fillStyle = col; c.fill(); };
+  const cols = [pal[Math.floor(rnd() * pal.length)], pal[Math.floor(rnd() * pal.length)]];
+  for (const [x, y, i] of [[0, 0, 0], [W, 0, 0], [0, H, 0], [W, H, 0], [1.5 * R * PX, H / 2, 1]]) hex(x, y, cols[i]);
+  return { cv, w: 3 * R / 12, h: Math.sqrt(3) * R / 12 };
+}
+const patternTexture = F => F.pattern === 'hex' ? hexTexture(F) : F.pattern === 'plank' ? plankTexture(F) : F.pattern === 'carpet' ? carpetTexture(F) : F.pattern === 'tile' ? tileTexture(F) : F.pattern === 'stone' ? stoneTexture(F) : null;
 // box UVs in real size, grain along each face's long side (texture = 0.6' x 2.4' of wood)
 function woodBox(w, h, d) {
   const g = new THREE.BoxGeometry(w, h, d), uv = g.attributes.uv;
@@ -398,7 +408,7 @@ function finishMaterial(F, extra = {}) {
     return m;
   }
   const t = patternTexture(F);
-  const m = new THREE.MeshStandardMaterial({ color: t ? 0xffffff : F.color, roughness: F.pattern === 'plank' ? 0.42 : F.pattern === 'tile' || F.pattern === 'stone' ? 0.4 : 0.95, metalness: 0, ...extra });
+  const m = new THREE.MeshStandardMaterial({ color: t ? 0xffffff : F.color, roughness: F.pattern === 'plank' ? 0.42 : F.pattern === 'tile' || F.pattern === 'stone' ? 0.4 : F.pattern === 'hex' ? 0.7 : 0.95, metalness: 0, ...extra });
   if (t) {
     const tex = new THREE.CanvasTexture(t.cv); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     tex.anisotropy = renderer.capabilities.getMaxAnisotropy(); m.map = tex; m.userData.tile = [t.w, t.h];

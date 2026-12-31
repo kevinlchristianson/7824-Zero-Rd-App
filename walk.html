@@ -123,6 +123,7 @@ function extract(html) {
   }
   const missing = WANT.filter(n => !chunks[n]);
   if (missing.length) throw new Error('the app changed: missing ' + missing.join(', '));
+  chunks.ROUND_ENDS = ['const ROUND_ENDS = {};   // walkthrough draws outside corners square, not bullnose (owner, 2026-12-30)'];
   const version = (html.match(/<meta name="app-version" content="([^"]+)"/) || [])[1] || '';
   return { SET: JSON.parse(set[1]), code: WANT.map(n => chunks[n].join('\n')).join('\n'), version };
 }

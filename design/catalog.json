@@ -1002,7 +1002,7 @@
     "Closet 4": "Bedroom 4", "Pantry": "Kitchen"
   },
   "faceRoom": { "note": "Whole wall face kept in one room, plan wall:side (side = the way the face looks). W16 north face is the kitchen cabinet wall (Kevin 2026-12-31).", "16:north": "Kitchen" },
-  "faceWall": { "note": "Short jog faces listed with the room wall they step, plan wall:side. W15 east face is the jog at the west end of the kitchen cabinet wall (Kevin 2026-12-31: the wall behind the cabinets is one wall).", "15:east": "South wall" },
+  "faceWall": { "note": "Faces listed under their own wall name, plan wall:side. Kitchen cabinet wall = W16 north face + the W15 jog at its west end, apart from the pantry wall W14 (Kevin 2026-12-31).", "15:east": "Cabinet wall", "16:north": "Cabinet wall" },
   "labelAt": { "note": "Plan labels drawn outside their room: where the walkthrough puts them instead [plan x, plan y].", "Elev. hall": [14.5, 2.0] },
   "noCasing": [3, 6, 7, 12]
 }

@@ -789,7 +789,7 @@ const panelRow = (p, label) => wallPaintRow(p.key, label || roomWall(p), faceCol
 function wallGroups(ps) {
   const g = new Map();
   for (const p of ps) { const n = roomWall(p); if (!g.has(n)) g.set(n, []); g.get(n).push(p); }
-  const order = ['North wall', 'East wall', 'South wall', 'West wall'];
+  const order = ['North wall', 'East wall', 'South wall', 'Cabinet wall', 'West wall'];
   return [...g.entries()].sort((a, b) => (order.indexOf(a[0]) + 1 || 9) - (order.indexOf(b[0]) + 1 || 9));
 }
 function groupRow(name, ps) {

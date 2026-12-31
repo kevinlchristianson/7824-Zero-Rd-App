@@ -897,5 +897,97 @@
     "height": 67,
     "note": "16 windows 41\" x 67\" sash, sill 2'-6\" AFF (owner, Personal App model/params.js). The contractor app still draws them 60\" tall."
   },
-  "doorOpeningIn": 80.75
+  "doorOpeningIn": 80.75,
+  "tileZones": {
+    "note": "Tile goes on the bath floors and the master shower bench. On the walls, full height: the master bath's west wall and its north wall out past the bench, and inside the Jack & Jill and suite showers (Kevin, 2026-12-30).",
+    "floor": "bath-tile",
+    "extraIn": 12,
+    "extraMaxIn": 29,
+    "drain": [
+      2.12,
+      2.38,
+      32.3,
+      37.1
+    ],
+    "zones": [
+      {
+        "room": "M Bath",
+        "label": "west wall (W20)",
+        "at": [
+          5,
+          33
+        ],
+        "dir": "w"
+      },
+      {
+        "room": "M Bath",
+        "label": "north wall to past the bench",
+        "at": [
+          1,
+          34
+        ],
+        "dir": "n",
+        "hi": 37.2083,
+        "extra": true
+      },
+      {
+        "room": "Jack & Jill",
+        "label": "shower back (W7)",
+        "at": [
+          56,
+          19.5
+        ],
+        "dir": "n"
+      },
+      {
+        "room": "Jack & Jill",
+        "label": "shower west (W39)",
+        "at": [
+          56,
+          19.5
+        ],
+        "dir": "w",
+        "hi": 57.827
+      },
+      {
+        "room": "Jack & Jill",
+        "label": "shower east (W40)",
+        "at": [
+          56,
+          19.5
+        ],
+        "dir": "e",
+        "hi": 57.827
+      },
+      {
+        "room": "Suite Bath",
+        "label": "shower back (W31)",
+        "at": [
+          52,
+          30
+        ],
+        "dir": "w"
+      },
+      {
+        "room": "Suite Bath",
+        "label": "shower north end (W30)",
+        "at": [
+          52,
+          30
+        ],
+        "dir": "n",
+        "hi": 31.375
+      },
+      {
+        "room": "Suite Bath",
+        "label": "shower south end (W7)",
+        "at": [
+          52,
+          30
+        ],
+        "dir": "s",
+        "hi": 31.375
+      }
+    ]
+  }
 }

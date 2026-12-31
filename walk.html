@@ -586,7 +586,8 @@ function faceColor(p) {
   const a = accentOf(p.wall, p.side), k = a ? a.paint : CAT.walls;
   return liveColor(k, CAT.materials[k]);
 }
-// rooms: the plan rasterised at 3", walls solid (doors count as shut, cased openings open), flood-filled; each
+// rooms: the plan rasterised at 3", walls solid (doors and cased openings count as shut, so the WIC, closets and
+// pantry stay their own rooms: Kevin 2026-12-31, master bedroom walls read as WIC), flood-filled; each
 // region then splits by its nearest room label, so the open plan reads Kitchen, Dining, Living, Den, Entry
 const ROOM_RE = /bed|closet|jack|suite|pantry|hall|den\b|kitchen|wic|bath|office|laundry|coats|powder|living|dining|entry|mech|passage|landing/i;
 let ROOMS = null;
@@ -599,7 +600,7 @@ function buildRooms() {
   for (const w of SET.framing.walls) {
     const k = w.alongX ? w.y1 : w.x1;
     for (const sg of w.segs) {
-      const t = Math.max(sg.t, 0.3), cuts = w.openings.filter(o => o.kind === 'opening').map(o => [o.lo, o.hi]).sort((p, q) => p[0] - q[0]);
+      const t = Math.max(sg.t, 0.3), cuts = [].sort((p, q) => p[0] - q[0]);
       let cur = sg.lo;
       for (const [lo, hi] of [...cuts, [sg.hi, sg.hi]]) {
         const e = Math.min(Math.max(lo, sg.lo), sg.hi);

@@ -470,7 +470,7 @@ async function start() {
     api.buildFurniture();
     for (const m of G.shell.children) if (m.material === ctx.MAT.glass) m.castShadow = false;
     recolorCabinets(mf);
-    buildFloors(mf); buildCeiling(mf(CAT.ceiling)); buildTrim(mf(CAT.trim)); buildTileZones(); buildItems(); buildOutside();
+    buildFloors(mf); buildCeiling(mf(CAT.ceiling)); buildTrim(mf(CAT.trim)); buildTileZones(); buildItems(); buildFurnishings(); buildOutside();
     buildFixtures(); buildAppliances();
     buildColliders(); buildDoors(mf(CAT.doors || CAT.trim)); buildColliders(); buildRoomMenu(); drawMap();
     scene.traverse(o => { if (o.material && o.material.isMeshStandardMaterial) o.material.envMapIntensity = o.material.map || o.material.onBeforeCompile.toString().includes('woodMap') ? 0.22 : o.material.vertexColors ? 0.35 : 0.4; });
@@ -1231,6 +1231,91 @@ function buildItems() {
   }
 }
 
+// ---------------------------------------------------------------- Kevin's own upholstered pieces (catalog furnishings)
+// pieces: { name, kind: seat | corner | recliner | console | ottoman, at: plan [x1, x2, y1, y2], face: n | s | e | w (the way you sit),
+//   arms: which ends have arms, 'l' / 'r' as you sit, style: a key of furnishings.styles }; hide: plan boxes of the app's own furniture to leave out
+let TAPESTRY = null;
+function tapestryTexture() {
+  if (TAPESTRY) return TAPESTRY;
+  // a lodge tapestry in bands (after Kevin's ottoman, 2026-12-31): bears, trout, diamonds, elk, leaves, red lattice
+  const W = 512, H = 512, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  const bands = [['#b99a6e', 'bear', 90], ['#7a6446', 'rule', 10], ['#d6c8a8', 'fish', 60], ['#a88f64', 'diamond', 44], ['#54463a', 'elk', 110], ['#3a3028', 'check', 14], ['#c4a472', 'leaf', 80], ['#6c3026', 'lattice', 64], ['#8e7e62', 'rule', 40]];
+  let x = 0; const rnd = (i => () => (i = (i * 16807) % 2147483647) / 2147483647)(7);
+  for (const [bg, kind, w] of bands) {
+    g.fillStyle = bg; g.fillRect(x, 0, w, H);
+    for (let y = 0; y < H; y += kind === 'check' ? 14 : kind === 'lattice' || kind === 'diamond' ? 32 : 64) {
+      const cx = x + w / 2, cy = y + 16;
+      if (kind === 'bear') { g.fillStyle = '#3a2a1e'; g.beginPath(); g.ellipse(cx, cy + 12, w * 0.32, 18, 0, 0, 7); g.fill(); g.beginPath(); g.ellipse(cx + w * 0.28, cy, 11, 10, 0, 0, 7); g.fill(); }
+      else if (kind === 'fish') { g.fillStyle = '#7c6a4a'; g.beginPath(); g.ellipse(cx, cy + 14, 9, 22, 0, 0, 7); g.fill(); }
+      else if (kind === 'diamond' || kind === 'lattice') { g.fillStyle = kind === 'diamond' ? '#8c3a26' : '#d8b27a'; g.beginPath(); g.moveTo(cx, y); g.lineTo(cx + w * 0.3, y + 16); g.lineTo(cx, y + 32); g.lineTo(cx - w * 0.3, y + 16); g.closePath(); kind === 'lattice' ? (g.strokeStyle = '#d8b27a', g.lineWidth = 2, g.stroke()) : g.fill(); }
+      else if (kind === 'elk') { g.fillStyle = '#d8c8a8'; g.beginPath(); g.ellipse(cx, cy + 14, w * 0.2, 16, 0, 0, 7); g.fill(); g.strokeStyle = '#d8c8a8'; g.lineWidth = 2; g.beginPath(); g.moveTo(cx, cy + 34); g.lineTo(cx - 18, cy + 50); g.moveTo(cx, cy + 34); g.lineTo(cx + 18, cy + 50); g.stroke(); }
+      else if (kind === 'check') { g.fillStyle = '#8c3a26'; for (let k = 0; k < w; k += 7) if ((k / 7 + y / 14) % 2 < 1) g.fillRect(x + k, y, 7, 7); }
+      else if (kind === 'leaf') { g.fillStyle = rnd() < 0.5 ? '#5d6a3c' : '#8a4a2a'; g.beginPath(); g.ellipse(cx, cy + 12, w * 0.22, 20, rnd() - 0.5, 0, 7); g.fill(); }
+    }
+    x += w;
+  }
+  for (let i = 0; i < 9000; i++) { g.fillStyle = `rgba(0,0,0,${rnd() * 0.08})`; g.fillRect(rnd() * W, rnd() * H, 2, 2); }   // the weave
+  TAPESTRY = new THREE.CanvasTexture(c); TAPESTRY.colorSpace = THREE.SRGBColorSpace; TAPESTRY.wrapS = TAPESTRY.wrapT = THREE.RepeatWrapping; TAPESTRY.anisotropy = 4;
+  return TAPESTRY;
+}
+function buildFurnishings() {
+  const F = CAT.furnishings; if (!F) return;
+  const o = api.M(0, 0), bb = new THREE.Box3(), c = new THREE.Vector3();
+  for (const m of G.furn.children) {                                     // the app's stand-ins these replace
+    bb.setFromObject(m); if (bb.isEmpty()) continue; bb.getCenter(c);
+    const px = c.z - o.z, py = c.x - o.x;
+    if ((F.hide || []).some(([x1, x2, y1, y2]) => px > x1 && px < x2 && py > y1 && py < y2)) { m.visible = false; const i = pickables.indexOf(m); if (i >= 0) pickables.splice(i, 1); }
+  }
+  const mats = {};
+  const matOf = (style, part) => {
+    const k = style + ':' + part; if (mats[k]) return mats[k];
+    const S = (F.styles || {})[style] || {}, v = S[part] || S.frame || '#8a8a88';
+    const m = v === 'tapestry' ? new THREE.MeshStandardMaterial({ map: tapestryTexture(), roughness: 0.95, envMapIntensity: 0.3 })
+      : new THREE.MeshStandardMaterial({ color: v, roughness: part === 'nail' ? 0.35 : part === 'leg' ? 0.6 : 0.95, metalness: part === 'nail' ? 0.8 : 0, envMapIntensity: 0.3 });
+    return (mats[k] = m);
+  };
+  for (const P of F.pieces || []) {
+    const [x1, x2, y1, y2] = P.at, f = P.face, st = P.style, T = v => v / 12;
+    // local frame: u across the piece left to right as you sit, d from the front (0) to the back (D)
+    const alongY = f === 'n' || f === 's', L = alongY ? y2 - y1 : x2 - x1, D = alongY ? x2 - x1 : y2 - y1;
+    const toPlan = (u, d) => f === 'n' ? [x1 + d, y1 + u] : f === 's' ? [x2 - d, y2 - u] : f === 'e' ? [x1 + u, y2 - d] : [x2 - u, y1 + d];
+    const info = { kind: 'item', item: { name: P.name, product: P.product || '', link: P.link || '', status: P.status || 'owned', color: (F.styles[st] || {}).frame }, text: P.name };
+    const box = (u1, u2, d1, d2, z1, z2, part) => {
+      const [ax, ay] = toPlan(u1, d1), [bx, by] = toPlan(u2, d2), A = api.M(Math.min(ax, bx), Math.min(ay, by)), B = api.M(Math.max(ax, bx), Math.max(ay, by));
+      const m = new THREE.Mesh(new THREE.BoxGeometry(B.x - A.x, z2 - z1, B.z - A.z), matOf(st, part));
+      m.position.set((A.x + B.x) / 2, (z1 + z2) / 2, (A.z + B.z) / 2); m.castShadow = m.receiveShadow = true; m.userData = info; pickables.push(m); G.items.add(m);
+      if (matOf(st, part).map) {                                         // tapestry: the bands run front to back, one repeat every 30" across the piece
+        const g = m.geometry, pos = g.attributes.position, nor = g.attributes.normal, uv = g.attributes.uv, acrossX = !alongY;
+        for (let i = 0; i < uv.count; i++) { const wx = pos.getX(i) + m.position.x, wy = pos.getY(i) + m.position.y, wz = pos.getZ(i) + m.position.z, vert = Math.abs(nor.getY(i)) > 0.5;
+          uv.setXY(i, (acrossX ? wz : wx) / 2.5, (vert ? (acrossX ? wx : wz) : wy) / 2.5); }
+        uv.needsUpdate = true;
+      }
+      return m;
+    };
+    const leg = T(4), seat = T(P.seatH || 18), arm = T(P.armW || 7), armH = T(P.armH || 25), backT = T(P.backT || 8), top = T(P.h || 36);
+    if (P.kind === 'ottoman') { box(0, L, 0, D, leg, T(P.h || 18) - T(5), 'frame'); box(T(1), L - T(1), T(1), D - T(1), T(P.h || 18) - T(5), T(P.h || 18), 'top'); box(0, L, -0.01, D + 0.01, leg + T(1), leg + T(1.6), 'nail'); }
+    else if (P.kind === 'console') { box(0, L, T(2), D, leg, T(P.h || 24), 'frame'); box(0, L, T(2), D, T(P.h || 24), T((P.h || 24) + 1.5), 'top'); box(0, L, T(2), D - backT, T(P.h || 24) + T(1.5), T((P.h || 24) + 2), 'leg'); }
+    else {
+      const aL = (P.arms || '').includes('l') ? arm : 0, aR = (P.arms || '').includes('r') ? arm : 0;
+      box(0, L, 0, D, leg, seat - T(5), 'frame');                                                   // base
+      box(0, L, D - backT, D, seat - T(5), top - T(4), 'frame');                                   // back frame
+      if (aL) box(0, aL, 0, D, seat - T(5), armH, 'frame'); if (aR) box(L - aR, L, 0, D, seat - T(5), armH, 'frame');
+      if (P.kind === 'corner') {                                                                 // backs on the back and on one side (P.side: l or r as you sit)
+        const sl = P.side !== 'r', s1 = sl ? 0 : L - backT, s2 = sl ? backT : L, c1 = sl ? backT : 0, c2 = sl ? L : L - backT;
+        box(s1, s2, 0, D, seat - T(5), top - T(4), 'frame'); box(c1, c2, 0, D - backT, seat - T(5), seat, 'seat');
+        box(c1, c2, D - backT - T(7), D - backT, seat, top - T(2), 'back'); box(sl ? c1 : c2 - T(7), sl ? c1 + T(7) : c2, 0, D - backT - T(7), seat, top - T(2), 'back');
+      }
+      else {
+        const n = P.seats || 1, w = (L - aL - aR) / n;
+        for (let i = 0; i < n; i++) { const u = aL + i * w; box(u + T(0.3), u + w - T(0.3), 0, D - backT, seat - T(5), seat, 'seat'); box(u + T(0.3), u + w - T(0.3), D - backT - T(7), D - backT, seat, top - T(1), 'back'); }
+        if (P.kind === 'recliner') box(aL + T(2), L - aR - T(2), -T(0.6), 0, leg, seat - T(6), 'frame');   // the footrest, closed
+      }
+      if ((F.styles[st] || {}).nail) box(0, L, -0.01, D + 0.01, leg + T(1), leg + T(1.6), 'nail');   // brass nailhead band along the base
+    }
+    for (const [u, d] of [[T(2), T(2)], [L - T(2), T(2)], [T(2), D - T(2)], [L - T(2), D - T(2)]]) box(u - T(1), u + T(1), d - T(1), d + T(1), 0, leg, 'leg');
+  }
+}
+
 // ---------------------------------------------------------------- moving around: boxes you can't walk through
 const R = 0.7;                                                  // the chair or your shoulders, about 17" from centre
 let solids = [];
@@ -1238,6 +1323,7 @@ function buildColliders() {
   const bb = new THREE.Box3();
   solids = [];
   for (const g of [G.walls, G.shell, G.furn, G.items, G.doors]) for (const m of g.children) {
+    if (!m.visible) continue;
     bb.setFromObject(m); if (bb.isEmpty() || bb.min.y > 2.2 || bb.max.y < 0.35) continue;
     solids.push([bb.min.x, bb.max.x, bb.min.z, bb.max.z]);
   }

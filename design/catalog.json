@@ -1001,6 +1001,197 @@
     "Closet 3": "Bedroom 3",
     "Closet 4": "Bedroom 4", "Pantry": "Kitchen"
   },
+  "furnishings": {
+    "note": "Kevin's own upholstered pieces (2026-12-31), drawn in place of the app's stand-ins. at = plan [x1, x2, y1, y2] (x feet south of the north framing, y feet east of the west framing); face = the way you sit.",
+    "hide": [
+      [
+        39.3,
+        47.6,
+        44.1,
+        47.61
+      ],
+      [
+        20.5,
+        27.5,
+        14,
+        17
+      ],
+      [
+        18.3,
+        20.3,
+        14.5,
+        16.5
+      ],
+      [
+        27.7,
+        29.7,
+        14.5,
+        16.5
+      ],
+      [
+        20.5,
+        27.5,
+        27.6,
+        30.6
+      ],
+      [
+        27.5,
+        30.5,
+        24.2,
+        30.6
+      ],
+      [
+        27.4,
+        29.4,
+        22.5,
+        24.1
+      ]
+    ],
+    "styles": {
+      "sierra": {
+        "frame": "#5a3d2b",
+        "seat": "tapestry",
+        "back": "tapestry",
+        "top": "tapestry",
+        "nail": "#b08d57",
+        "leg": "#3b2a1e"
+      },
+      "gray-suede": {
+        "frame": "#8e8b86",
+        "leg": "#2a2522"
+      }
+    },
+    "pieces": [
+      {
+        "name": "Den sofa, Sierra Lodge 3-seat (90\")",
+        "product": "American Furniture Classics Sierra Lodge: leather-look brown microfiber, cotton lodge tapestry cushions, antique brass nailheads, model 8503-10 style",
+        "link": "https://www.samsclub.com/p/sierra-mountain-lodge-inspired-tapestry-sofa/193544",
+        "status": "tbd",
+        "kind": "seat",
+        "seats": 3,
+        "arms": "lr",
+        "armW": 9,
+        "at": [
+          39.7,
+          47.2,
+          44.9,
+          47.98
+        ],
+        "face": "w",
+        "style": "sierra"
+      },
+      {
+        "name": "Den ottoman, Sierra Lodge (30\")",
+        "product": "American Furniture Classics Sierra Lodge: leather-look brown microfiber, cotton lodge tapestry cushions, antique brass nailheads",
+        "link": "https://www.blackforestdecor.com/sierra-lodge-ottoman.html",
+        "status": "tbd",
+        "kind": "ottoman",
+        "h": 18,
+        "at": [
+          42.2,
+          44.7,
+          41.7,
+          43.53
+        ],
+        "face": "w",
+        "style": "sierra"
+      },
+      {
+        "name": "Living chair, Sierra Lodge (44\")",
+        "product": "American Furniture Classics Sierra Lodge: leather-look brown microfiber, cotton lodge tapestry cushions, antique brass nailheads",
+        "link": "https://www.blackforestdecor.com/collections/forest-tapestry-furniture-collection",
+        "status": "tbd",
+        "kind": "seat",
+        "seats": 1,
+        "arms": "lr",
+        "armW": 9,
+        "at": [
+          22.17,
+          25.83,
+          14,
+          17.08
+        ],
+        "face": "e",
+        "style": "sierra"
+      },
+      {
+        "name": "Sectional: 2 seats (east)",
+        "product": "Kevin's gray suede sectional",
+        "status": "owned",
+        "kind": "seat",
+        "seats": 2,
+        "arms": "r",
+        "at": [
+          20.5,
+          27.5,
+          27.6,
+          30.6
+        ],
+        "face": "w",
+        "style": "gray-suede"
+      },
+      {
+        "name": "Sectional: corner",
+        "product": "Kevin's gray suede sectional",
+        "status": "owned",
+        "kind": "corner",
+        "side": "l",
+        "at": [
+          27.5,
+          30.5,
+          27.6,
+          30.6
+        ],
+        "face": "w",
+        "style": "gray-suede"
+      },
+      {
+        "name": "Sectional: recliner",
+        "product": "Kevin's gray suede sectional",
+        "status": "owned",
+        "kind": "recliner",
+        "arms": "",
+        "at": [
+          27.5,
+          30.5,
+          24.93,
+          27.6
+        ],
+        "face": "n",
+        "style": "gray-suede"
+      },
+      {
+        "name": "Sectional: console",
+        "product": "Kevin's gray suede sectional",
+        "status": "owned",
+        "kind": "console",
+        "h": 24,
+        "at": [
+          27.5,
+          30.5,
+          23.93,
+          24.93
+        ],
+        "face": "n",
+        "style": "gray-suede"
+      },
+      {
+        "name": "Sectional: recliner",
+        "product": "Kevin's gray suede sectional",
+        "status": "owned",
+        "kind": "recliner",
+        "arms": "l",
+        "at": [
+          27.5,
+          30.5,
+          20.93,
+          23.93
+        ],
+        "face": "n",
+        "style": "gray-suede"
+      }
+    ]
+  },
   "faceRoom": { "note": "Whole wall face kept in one room, plan wall:side (side = the way the face looks). W16 north face is the kitchen cabinet wall (Kevin 2026-12-31).", "16:north": "Kitchen" },
   "faceWall": { "note": "Faces listed under their own wall name, plan wall:side. Kitchen cabinet wall = W16 north face only, apart from the W15 jog and the pantry wall W14 (Kevin 2026-12-31).", "16:north": "Cabinet wall" },
   "labelAt": { "note": "Plan labels drawn outside their room: where the walkthrough puts them instead [plan x, plan y].", "Elev. hall": [14.5, 2.0] },
